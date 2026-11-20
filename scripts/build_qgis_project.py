@@ -1,0 +1,265 @@
+"""Build the styled QGIS project; run with the Python bundled with QGIS."""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from seismic_risk.config import settings
+
+try:
+    from qgis.PyQt.QtGui import QColor, QFont
+    from qgis.core import (
+        QgsApplication,
+        QgsCategorizedSymbolRenderer,
+        QgsCoordinateReferenceSystem,
+        QgsDataSourceUri,
+        QgsFillSymbol,
+        QgsLayoutExporter,
+        QgsLayoutItemLabel,
+        QgsLayoutItemMap,
+        QgsLayoutItemScaleBar,
+        QgsLayoutPoint,
+        QgsLayoutSize,
+        QgsMarkerSymbol,
+        QgsPalLayerSettings,
+        QgsProperty,
+        QgsPrintLayout,
+        QgsProject,
+        QgsRectangle,
+        QgsReferencedRectangle,
+        QgsRendererCategory,
+        QgsTextBufferSettings,
+        QgsTextFormat,
+        QgsUnitTypes,
+        QgsVectorLayer,
+        QgsVectorLayerSimpleLabeling,
+    )
+except ImportError as exc:
+    raise SystemExit("Ce script doit être lancé par Python/QGIS (PyQGIS non trouvé).") from exc
+
+
+def make_layer(schema: str, table: str, geometry: str, key: str, title: str) -> QgsVectorLayer:
+    uri = QgsDataSourceUri()
+    uri.setConnection(
+        settings.db_host,
+        str(settings.db_port),
+        settings.db_name,
+        settings.db_user,
+        settings.db_password,
+        QgsDataSourceUri.SslDisable,
+    )
+    uri.setDataSource(schema, table, geometry, "", key)
+    layer = QgsVectorLayer(uri.uri(False), title, "postgres")
+    if not layer.isValid():
+        raise RuntimeError(f"Couche QGIS non valide: {title}. Vérifiez PostGIS et les identifiants .env.")
+    QgsProject.instance().addMapLayer(layer)
+    return layer
+
+
+def add_label(layout, text: str, x: float, y: float, width: float, height: float,
+              size: float = 9, color: str = "#24313d", bold: bool = False) -> QgsLayoutItemLabel:
+    label = QgsLayoutItemLabel(layout)
+    label.setText(text)
+    label.setFont(QFont("Arial", int(size), QFont.Bold if bold else QFont.Normal))
+    label.setFontColor(QColor(color))
+    label.setMargin(0)
+    layout.addLayoutItem(label)
+    label.attemptMove(QgsLayoutPoint(x, y))
+    label.attemptResize(QgsLayoutSize(width, height))
+    return label
+
+
+def make_map_item(layout, layers, extent: QgsRectangle, x: float, y: float,
+                  width: float, height: float) -> QgsLayoutItemMap:
+    item = QgsLayoutItemMap(layout)
+    layout.addLayoutItem(item)
+    # Give the map a nonzero frame before setting its geographic extent so
+    # QGIS can compute a valid scale; then restore the intended frame size.
+    item.attemptMove(QgsLayoutPoint(x, y))
+    item.attemptResize(QgsLayoutSize(width, height))
+    item.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
+    item.setLayers(layers)
+    item.setKeepLayerSet(True)
+    item.setExtent(extent)
+    item.attemptMove(QgsLayoutPoint(x, y))
+    item.attemptResize(QgsLayoutSize(width, height))
+    item.setBackgroundColor(QColor("#f7f8fa"))
+    item.setBackgroundEnabled(True)
+    item.setFrameEnabled(True)
+    return item
+
+
+def add_morocco_layout(project, detail_layers, countries_layer, cities_layer, study_area_layer) -> QgsPrintLayout:
+    layout = QgsPrintLayout(project)
+    layout.initializeDefaults()
+    layout.setName("Carte du Maroc - risque sismique")
+    page = layout.pageCollection().pages()[0]
+    page.setPageSize(QgsLayoutSize(297, 210, QgsUnitTypes.LayoutMillimeters))
+
+    add_label(layout, "CARTE DES RISQUES SISMIQUES AU MAROC", 12, 7, 273, 12, 19, "#17324d", True)
+    add_label(layout, "Analyse pédagogique de l’exposition des écoles et hôpitaux | Emprise Al Haouz - Marrakech",
+              12, 21, 273, 8, 9, "#52616d")
+    add_label(layout, "DÉTAIL DE L’EMPRISE", 12, 32, 188, 7, 9, "#286a9b", True)
+    add_label(layout, "VILLES ET FRONTIÈRES", 188, 32, 97, 7, 9, "#286a9b", True)
+
+    study_extent = QgsRectangle(settings.west - 0.6, settings.south - 0.6,
+                                settings.east + 0.6, settings.north + 0.6)
+    detail_map = make_map_item(layout, detail_layers, study_extent, 12, 40, 168, 144)
+    country_extent = QgsRectangle(-18.0, 19.0, -0.5, 37.0)
+    make_map_item(layout, [cities_layer, study_area_layer, countries_layer], country_extent, 188, 40, 97, 112)
+
+    add_label(layout, "REPÈRES DE L’ANALYSE", 188, 155, 97, 6, 8.5, "#17324d", True)
+    add_label(layout, "Zone tampon : niveau selon la magnitude", 188, 162, 97, 9, 7.2, "#641e4b")
+    add_label(layout, "Écoles : triangles bleus | exposées : rouges", 188, 172, 97, 9, 7.2, "#286a9b")
+    add_label(layout, "Hôpitaux : croix vertes | exposés : rouges", 188, 181, 97, 9, 7.2, "#178f8b")
+    add_label(layout, "Séismes USGS : cercles foncés", 188, 190, 97, 7, 7.2, "#24313d")
+
+    scale = QgsLayoutItemScaleBar(layout)
+    scale.setStyle("Single Box")
+    scale.setLinkedMap(detail_map)
+    scale.setUnits(QgsUnitTypes.DistanceKilometers)
+    scale.setUnitsPerSegment(25)
+    scale.setNumberOfSegments(2)
+    scale.setNumberOfSegmentsLeft(0)
+    scale.setUnitLabel("km")
+    scale.setFont(QFont("Arial", 8))
+    scale.setFontColor(QColor("#24313d"))
+    layout.addLayoutItem(scale)
+    scale.attemptMove(QgsLayoutPoint(16, 185))
+
+    add_label(layout,
+              "Sources : USGS, OpenStreetMap et Natural Earth 5.1.1 (frontières régionales, villes). "
+              "Les rayons sont des paramètres de scénario et ne prédisent pas les dommages.",
+              12, 202, 273, 5, 7.2, "#5b6873")
+    project.layoutManager().addLayout(layout)
+
+    output = Path(__file__).resolve().parents[1] / "qgis" / "Apercu_carte_risque.png"
+    output.unlink(missing_ok=True)
+    exporter = QgsLayoutExporter(layout)
+    image_settings = QgsLayoutExporter.ImageExportSettings()
+    image_settings.dpi = 160
+    result = exporter.exportToImage(str(output), image_settings)
+    if result != QgsLayoutExporter.Success:
+        raise RuntimeError(f"Export de la mise en page QGIS impossible (code {result}).")
+    return layout
+
+
+def main() -> None:
+    prefix = os.environ.get("QGIS_PREFIX_PATH", r"C:\Program Files\QGIS 3.40.11\apps\qgis-ltr")
+    QgsApplication.setPrefixPath(prefix, True)
+    app = QgsApplication([], False)
+    app.initQgis()
+    project = QgsProject.instance()
+    project.clear()
+    project.setTitle("Carte des risques sismiques au Maroc - Al Haouz / Marrakech")
+    project.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
+
+    zones = make_layer("app", "zones_risque", "geom", "usgs_id", "Zones d’impact simulées")
+    colors = {
+        "Modere": ("244,208,63,80", "#b7950b"),
+        "Eleve": ("243,156,18,90", "#af601a"),
+        "Fort": ("231,76,60,100", "#922b21"),
+        "Tres fort": ("142,36,77,110", "#641e4b"),
+    }
+    categories = []
+    for level, (fill, outline) in colors.items():
+        symbol = QgsFillSymbol.createSimple({"color": fill, "outline_color": outline, "outline_width": "0.55"})
+        categories.append(QgsRendererCategory(level, symbol, level))
+    zones.setRenderer(QgsCategorizedSymbolRenderer("niveau", categories))
+
+    schools = make_layer("app", "ecoles", "geom", "osm_key", "Écoles OSM")
+    schools.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "triangle", "color": "45,125,210,255", "outline_color": "255,255,255,255", "size": "2.7"}))
+    hospitals = make_layer("app", "hopitaux", "geom", "osm_key", "Hôpitaux OSM")
+    hospitals.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "cross", "color": "25,155,110,255", "outline_color": "20,95,70,255", "size": "3.2"}))
+
+    exposed_schools = make_layer("app", "ecoles_exposees", "geom", "exposure_id", "Écoles exposées")
+    exposed_schools.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "triangle", "color": "231,76,60,255", "outline_color": "255,255,255,255", "size": "3.5"}))
+    exposed_hospitals = make_layer("app", "hopitaux_exposes", "geom", "exposure_id", "Hôpitaux exposés")
+    exposed_hospitals.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "cross", "color": "190,35,65,255", "outline_color": "90,20,35,255", "size": "4.0"}))
+
+    earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Séismes USGS")
+    earthquakes.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "circle", "color": "35,35,40,255", "outline_color": "255,255,255,255", "size": "2.5"}))
+    labels = QgsPalLayerSettings()
+    labels.fieldName = "place"
+    text_format = QgsTextFormat()
+    text_format.setFont(QFont("Noto Sans", 9))
+    text_format.setSize(9)
+    text_format.setColor(QColor("#242424"))
+    labels.setFormat(text_format)
+    # Keep the overview clean; names and magnitudes remain available in the
+    # attribute table and Identify tool during the live demonstration.
+    earthquakes.setLabeling(QgsVectorLayerSimpleLabeling(labels))
+    earthquakes.setLabelsEnabled(False)
+
+    data_dir = ROOT / "qgis" / "data"
+    countries = QgsVectorLayer(str(data_dir / "Frontieres_region.geojson"), "Frontières des pays voisins - Natural Earth", "ogr")
+    cities = QgsVectorLayer(str(data_dir / "Villes_maroc.geojson"), "Villes marocaines - Natural Earth", "ogr")
+    study_area = QgsVectorLayer(str(data_dir / "Emprise_Al_Haouz_Marrakech.geojson"), "Emprise étudiée - Al Haouz / Marrakech", "ogr")
+    for layer in (countries, cities, study_area):
+        if not layer.isValid():
+            raise RuntimeError(f"Couche de contexte QGIS invalide: {layer.name()}")
+        project.addMapLayer(layer)
+    country_categories = []
+    for name in ("Morocco", "Algeria", "Mauritania", "Western Sahara", "Spain", "Portugal", "Mali"):
+        fill = "239,235,219,255" if name == "Morocco" else "224,231,235,255"
+        symbol = QgsFillSymbol.createSimple({"color": fill, "outline_color": "63,83,97,255", "outline_width": "0.6"})
+        country_categories.append(QgsRendererCategory(name, symbol, name))
+    countries.setRenderer(QgsCategorizedSymbolRenderer("name", country_categories))
+    country_labels = QgsPalLayerSettings()
+    country_labels.fieldName = "name"
+    country_format = QgsTextFormat()
+    country_format.setFont(QFont("Arial", 6, QFont.Bold))
+    country_format.setSize(6)
+    country_format.setColor(QColor("#52616d"))
+    country_labels.setFormat(country_format)
+    countries.setLabeling(QgsVectorLayerSimpleLabeling(country_labels))
+    countries.setLabelsEnabled(True)
+    cities.renderer().setSymbol(QgsMarkerSymbol.createSimple({
+        "name": "circle", "color": "46,91,124,255", "outline_color": "255,255,255,255", "outline_width": "0.35", "size": "1.5",
+    }))
+    city_labels = QgsPalLayerSettings()
+    city_labels.fieldName = "name"
+    city_format = QgsTextFormat()
+    city_format.setFont(QFont("Arial", 6))
+    city_format.setSize(6)
+    city_format.setColor(QColor("#1e3444"))
+    city_buffer = QgsTextBufferSettings()
+    city_buffer.setEnabled(True)
+    city_buffer.setSize(0.8)
+    city_buffer.setColor(QColor("#ffffff"))
+    city_format.setBuffer(city_buffer)
+    city_labels.setFormat(city_format)
+    city_labels.dataDefinedProperties().setProperty(
+        QgsPalLayerSettings.Priority, QgsProperty.fromExpression('100 - "labelrank"')
+    )
+    cities.setLabeling(QgsVectorLayerSimpleLabeling(city_labels))
+    cities.setLabelsEnabled(True)
+    study_area.renderer().setSymbol(QgsFillSymbol.createSimple({
+        "style": "no", "outline_color": "206,67,47,255", "outline_width": "1.1", "outline_style": "dash",
+    }))
+
+    detail_layers = [exposed_hospitals, exposed_schools, earthquakes, hospitals, schools, zones]
+    add_morocco_layout(project, detail_layers, countries, cities, study_area)
+
+    project.viewSettings().setDefaultViewExtent(
+        QgsReferencedRectangle(QgsRectangle(-18.0, 19.0, -0.5, 37.0), project.crs())
+    )
+    project.layerTreeRoot().setCustomLayerOrder(
+        [exposed_hospitals, exposed_schools, earthquakes, hospitals, schools, zones, cities, study_area, countries]
+    )
+    project.setFileName(str(ROOT / "qgis" / "Carte_risque_sismique.qgz"))
+    Path(project.fileName()).parent.mkdir(parents=True, exist_ok=True)
+    if not project.write():
+        raise RuntimeError("Écriture du projet QGIS impossible.")
+    print(f"Projet QGIS créé: {project.fileName()}")
+    print("Couches: 6 couches d’analyse PostGIS + frontières régionales, villes marocaines et emprise")
+    print("Mise en page: risques locaux, villes marocaines et frontières des pays voisins")
+    app.exitQgis()
+
+
+if __name__ == "__main__":
+    main()

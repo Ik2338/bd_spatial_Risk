@@ -1,0 +1,3 @@
+psycopg[binary]<4,>=3.2
+requests<3,>=2.32
+confluent-kafka<3,>=2.16

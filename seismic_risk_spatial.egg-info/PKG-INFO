@@ -1,0 +1,8 @@
+Metadata-Version: 2.4
+Name: seismic-risk-spatial
+Version: 0.1.0
+Summary: Analyse pédagogique PostGIS des zones d'impact sismique avec Kafka et QGIS
+Requires-Python: >=3.11
+Requires-Dist: psycopg[binary]<4,>=3.2
+Requires-Dist: requests<3,>=2.32
+Requires-Dist: confluent-kafka<3,>=2.16
