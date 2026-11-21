@@ -42,7 +42,8 @@ except ImportError as exc:
     raise SystemExit("Ce script doit être lancé par Python/QGIS (PyQGIS non trouvé).") from exc
 
 
-def make_layer(schema: str, table: str, geometry: str, key: str, title: str) -> QgsVectorLayer:
+def make_layer(schema: str, table: str, geometry: str, key: str, title: str,
+               subset: str = "") -> QgsVectorLayer:
     uri = QgsDataSourceUri()
     uri.setConnection(
         settings.db_host,
@@ -52,7 +53,7 @@ def make_layer(schema: str, table: str, geometry: str, key: str, title: str) -> 
         settings.db_password,
         QgsDataSourceUri.SslDisable,
     )
-    uri.setDataSource(schema, table, geometry, "", key)
+    uri.setDataSource(schema, table, geometry, subset, key)
     layer = QgsVectorLayer(uri.uri(False), title, "postgres")
     if not layer.isValid():
         raise RuntimeError(f"Couche QGIS non valide: {title}. Vérifiez PostGIS et les identifiants .env.")
@@ -103,7 +104,7 @@ def add_morocco_layout(project, detail_layers, countries_layer, cities_layer, st
     add_label(layout, "CARTE DES RISQUES SISMIQUES AU MAROC", 12, 7, 273, 12, 19, "#17324d", True)
     add_label(layout, "Analyse pédagogique de l’exposition des écoles et hôpitaux | Emprise Al Haouz - Marrakech",
               12, 21, 273, 8, 9, "#52616d")
-    add_label(layout, "DÉTAIL DE L’EMPRISE", 12, 32, 188, 7, 9, "#286a9b", True)
+    add_label(layout, "DÉTAIL DE L’EMPRISE ET DÉMO KAFKA", 12, 32, 168, 7, 9, "#286a9b", True)
     add_label(layout, "VILLES ET FRONTIÈRES", 188, 32, 97, 7, 9, "#286a9b", True)
 
     study_extent = QgsRectangle(settings.west - 0.6, settings.south - 0.6,
@@ -112,11 +113,12 @@ def add_morocco_layout(project, detail_layers, countries_layer, cities_layer, st
     country_extent = QgsRectangle(-18.0, 19.0, -0.5, 37.0)
     make_map_item(layout, [cities_layer, study_area_layer, countries_layer], country_extent, 188, 40, 97, 112)
 
-    add_label(layout, "REPÈRES DE L’ANALYSE", 188, 155, 97, 6, 8.5, "#17324d", True)
-    add_label(layout, "Zone tampon : niveau selon la magnitude", 188, 162, 97, 9, 7.2, "#641e4b")
-    add_label(layout, "Écoles : triangles bleus | exposées : rouges", 188, 172, 97, 9, 7.2, "#286a9b")
-    add_label(layout, "Hôpitaux : croix vertes | exposés : rouges", 188, 181, 97, 9, 7.2, "#178f8b")
-    add_label(layout, "Séismes USGS : cercles foncés", 188, 190, 97, 7, 7.2, "#24313d")
+    add_label(layout, "LÉGENDE DES COUCHES", 188, 154, 97, 5, 8, "#17324d", True)
+    add_label(layout, "SIMULATED M5,5 : étoile jaune, cercle magenta", 188, 160, 97, 8, 6.5, "#a00075")
+    add_label(layout, "Expositions de cette démo Kafka : rouges", 188, 168, 97, 8, 6.5, "#c00035")
+    add_label(layout, "Zones USGS : couleurs selon la magnitude", 188, 176, 97, 8, 6.5, "#641e4b")
+    add_label(layout, "Écoles : triangles bleus; hôpitaux : croix vertes", 188, 184, 97, 8, 6.5, "#286a9b")
+    add_label(layout, "Les événements réels restent dans leur couche USGS", 188, 192, 97, 7, 6.3, "#24313d")
 
     scale = QgsLayoutItemScaleBar(layout)
     scale.setStyle("Single Box")
@@ -158,7 +160,8 @@ def main() -> None:
     project.setTitle("Carte des risques sismiques au Maroc - Al Haouz / Marrakech")
     project.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
 
-    zones = make_layer("app", "zones_risque", "geom", "usgs_id", "Zones d’impact simulées")
+    zones = make_layer("app", "zones_risque_cartographie", "geom", "usgs_id", "Zones de risque - événements USGS", "source_type = 'USGS'")
+    simulated_zones = make_layer("app", "zones_risque_cartographie", "geom", "usgs_id", "Zone pointillée - SIMULATED Kafka", "source_type = 'SIMULATED'")
     colors = {
         "Modere": ("244,208,63,80", "#b7950b"),
         "Eleve": ("243,156,18,90", "#af601a"),
@@ -170,19 +173,43 @@ def main() -> None:
         symbol = QgsFillSymbol.createSimple({"color": fill, "outline_color": outline, "outline_width": "0.55"})
         categories.append(QgsRendererCategory(level, symbol, level))
     zones.setRenderer(QgsCategorizedSymbolRenderer("niveau", categories))
+    simulated_zones.renderer().setSymbol(QgsFillSymbol.createSimple({
+        "style": "no", "outline_color": "190,0,125,255", "outline_width": "1.35", "outline_style": "dash",
+    }))
 
     schools = make_layer("app", "ecoles", "geom", "osm_key", "Écoles OSM")
     schools.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "triangle", "color": "45,125,210,255", "outline_color": "255,255,255,255", "size": "2.7"}))
     hospitals = make_layer("app", "hopitaux", "geom", "osm_key", "Hôpitaux OSM")
     hospitals.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "cross", "color": "25,155,110,255", "outline_color": "20,95,70,255", "size": "3.2"}))
 
-    exposed_schools = make_layer("app", "ecoles_exposees", "geom", "exposure_id", "Écoles exposées")
+    exposed_schools = make_layer("app", "ecoles_exposees", "geom", "exposure_id", "Écoles exposées - USGS", "source_type = 'USGS'")
     exposed_schools.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "triangle", "color": "231,76,60,255", "outline_color": "255,255,255,255", "size": "3.5"}))
-    exposed_hospitals = make_layer("app", "hopitaux_exposes", "geom", "exposure_id", "Hôpitaux exposés")
+    exposed_hospitals = make_layer("app", "hopitaux_exposes", "geom", "exposure_id", "Hôpitaux exposés - USGS", "source_type = 'USGS'")
     exposed_hospitals.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "cross", "color": "190,35,65,255", "outline_color": "90,20,35,255", "size": "4.0"}))
 
-    earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Séismes USGS")
+    simulated_schools = make_layer("app", "ecoles_exposees_simulees", "geom", "exposure_id", "Écoles exposées - SIMULATED")
+    simulated_schools.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "triangle", "color": "220,25,55,230", "outline_color": "105,0,20,255", "outline_width": "0.2", "size": "2.0"}))
+    simulated_hospitals = make_layer("app", "hopitaux_exposes_simules", "geom", "exposure_id", "Hôpitaux exposés - SIMULATED")
+    simulated_hospitals.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "cross", "color": "220,25,55,255", "outline_color": "75,0,15,255", "outline_width": "0.35", "size": "3.0"}))
+
+    earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Séismes USGS", "source_type = 'USGS'")
     earthquakes.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "circle", "color": "35,35,40,255", "outline_color": "255,255,255,255", "size": "2.5"}))
+    simulated_earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Événement SIMULATED - Kafka", "source_type = 'SIMULATED'")
+    simulated_earthquakes.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "star", "color": "255,215,0,255", "outline_color": "160,0,115,255", "outline_width": "1.0", "size": "7.0"}))
+    simulated_labels = QgsPalLayerSettings()
+    simulated_labels.fieldName = "place"
+    simulated_format = QgsTextFormat()
+    simulated_format.setFont(QFont("Arial", 8, QFont.Bold))
+    simulated_format.setSize(8)
+    simulated_format.setColor(QColor("#a00075"))
+    simulated_buffer = QgsTextBufferSettings()
+    simulated_buffer.setEnabled(True)
+    simulated_buffer.setSize(1)
+    simulated_buffer.setColor(QColor("#ffffff"))
+    simulated_format.setBuffer(simulated_buffer)
+    simulated_labels.setFormat(simulated_format)
+    simulated_earthquakes.setLabeling(QgsVectorLayerSimpleLabeling(simulated_labels))
+    simulated_earthquakes.setLabelsEnabled(True)
     labels = QgsPalLayerSettings()
     labels.fieldName = "place"
     text_format = QgsTextFormat()
@@ -242,22 +269,27 @@ def main() -> None:
         "style": "no", "outline_color": "206,67,47,255", "outline_width": "1.1", "outline_style": "dash",
     }))
 
-    detail_layers = [exposed_hospitals, exposed_schools, earthquakes, hospitals, schools, zones]
+    detail_layers = [
+        simulated_earthquakes, simulated_hospitals, simulated_schools,
+        exposed_hospitals, exposed_schools, earthquakes, hospitals, schools, simulated_zones, zones,
+    ]
     add_morocco_layout(project, detail_layers, countries, cities, study_area)
 
     project.viewSettings().setDefaultViewExtent(
         QgsReferencedRectangle(QgsRectangle(-18.0, 19.0, -0.5, 37.0), project.crs())
     )
     project.layerTreeRoot().setCustomLayerOrder(
-        [exposed_hospitals, exposed_schools, earthquakes, hospitals, schools, zones, cities, study_area, countries]
+        [simulated_earthquakes, simulated_hospitals, simulated_schools,
+         exposed_hospitals, exposed_schools, earthquakes, hospitals, schools, simulated_zones, zones,
+         cities, study_area, countries]
     )
     project.setFileName(str(ROOT / "qgis" / "Carte_risque_sismique.qgz"))
     Path(project.fileName()).parent.mkdir(parents=True, exist_ok=True)
     if not project.write():
         raise RuntimeError("Écriture du projet QGIS impossible.")
     print(f"Projet QGIS créé: {project.fileName()}")
-    print("Couches: 6 couches d’analyse PostGIS + frontières régionales, villes marocaines et emprise")
-    print("Mise en page: risques locaux, villes marocaines et frontières des pays voisins")
+    print("Couches: 6 analytiques PostGIS + 4 couches SIMULATED dédiées + 3 contextuelles")
+    print("La source_type distingue USGS/SIMULATED; cercle pointillé et étoiles montrent le message Kafka traité")
     app.exitQgis()
 
 

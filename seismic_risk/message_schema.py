@@ -19,6 +19,9 @@ def validate_event(payload: Any) -> dict[str, Any]:
     event_id = payload.get("event_id")
     if not isinstance(event_id, str) or not event_id.strip():
         raise InvalidEvent("event_id is required")
+    source_type = payload.get("source_type", "USGS")
+    if source_type not in {"USGS", "SIMULATED"}:
+        raise InvalidEvent("source_type must be USGS or SIMULATED")
     try:
         magnitude = float(payload["magnitude"])
         longitude = float(payload["longitude"])
@@ -43,6 +46,7 @@ def validate_event(payload: Any) -> dict[str, Any]:
         "schema_version": 1,
         "event_type": "earthquake.detected",
         "event_id": event_id.strip(),
+        "source_type": source_type,
         "occurred_at": occurred_at.isoformat(),
         "magnitude": magnitude,
         "depth_km": depth,

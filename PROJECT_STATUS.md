@@ -10,10 +10,11 @@ Construire une application universitaire d’analyse spatiale des risques sismiq
 
 ## Architecture retenue
 - Python CLI : importeurs batch, Producer Kafka, Consumer Kafka, commande de statistiques et vérification santé.
+- Un scénario Kafka `SIMULATED` fixe près de Marrakech rend le Producer/Consumer visibles dans PostGIS/QGIS; champ `source_type` et couches statistiques séparent les événements synthétiques du catalogue USGS.
 - PostgreSQL/PostGIS isolé dans Docker Compose : image PostGIS 18/3.7, port hôte configuré 55434, volume dédié.
 - Apache Kafka 4.4.0 (image native officielle pour développement/tests) en mode KRaft, port hôte 9092.
 - Apache Spark 4.3.0 (conteneur officiel, mode local, profil Compose `analytics`) pour une synthèse batch annuelle des événements USGS lus par JDBC depuis PostGIS.
-- QGIS Desktop : projet `.qgz` construit avec PyQGIS, six couches PostGIS et trois couches GeoJSON de contexte (pays voisins, 26 villes marocaines, emprise); mise en page nationale avec détail régional.
+- QGIS Desktop : projet `.qgz` construit avec PyQGIS, six couches analytiques PostGIS, quatre couches dédiées à SIMULATED et trois couches GeoJSON de contexte (pays voisins, 26 villes marocaines, emprise); mise en page nationale avec détail régional.
 - Zone d’étude initiale configurable Al Haouz–Marrakech; sélectionnée après vérification de la disponibilité d’un séisme USGS majeur de 2023 et d’établissements OSM, modifiable dans `.env`.
 
 ## État de la machine
@@ -28,6 +29,7 @@ Construire une application universitaire d’analyse spatiale des risques sismiq
 - Les zones utilisent quatre règles pédagogiques centralisées en base. Buffer métrique en EPSG:32629, géométrie de présentation en EPSG:4326.
 - Identifiants source uniques, staging `COPY`, vues d’exposition et vue statistique.
 - Kafka : événement JSON versionné, upsert idempotent, recalcul PostGIS, DLQ pour entrées invalides. Producteur/consumer initialement bloqués par la résolution IPv6 de `localhost`; configurés ensuite sur l’adresse IPv4 explicite.
+- Démo visible : `scripts/demo_kafka_simulated.ps1` publie `SIMULATED-MARRAKECH-KAFKA-DEMO` (M5,5), consomme le message ciblé, vérifie la zone puis régénère QGIS; le même ID rend les relances idempotentes.
 - Spark : job `scripts/spark_annual_summary.py` via le lanceur `scripts/spark_summary.ps1`; agrégation Spark SQL en DataFrame et écriture dédiée dans `app.spark_statistiques_annuelles` et `data/spark/annual_summary`.
 
 ## Vérification
@@ -38,8 +40,9 @@ Construire une application universitaire d’analyse spatiale des risques sismiq
 - Le séisme USGS `us7000kufc` (Al Haouz, magnitude 6,8) produit une zone de 50 km et 7 803,61 km²; `ST_Within` compte 22 écoles et 4 hôpitaux exposés dans cette zone. Le cumul tous événements confondus est 23 expositions d’écoles et 4 d’hôpitaux, car un point peut être compté pour plusieurs séismes.
 - Flux Kafka réel vérifié : publication de `us7000qtep`, consommation, upsert idempotent dans PostGIS et recalcul de zone. Un JSON volontairement invalide a aussi été acheminé au topic DLQ puis relu avec son erreur et son contenu brut.
 - Job Spark 4.3.0 réellement exécuté : lecture JDBC des 16 lignes de `app.seismes`, agrégation en 8 années (2000–2025), 0 enregistrement invalide, 0 profondeur absente; vérification PostgreSQL `8|2000|2025|16|0` et export CSV créé.
+- Démo Kafka SIMULATED réellement exécutée : Producer puis Consumer sur `seismic.events`, `source_type=SIMULATED`, zone de 25 000 m à Marrakech; résultat PostGIS 1 950,90 km², 149 écoles et 22 hôpitaux. Tous les 149/22 ne figuraient pas dans une zone USGS existante.
 - Limite documentée : sur seulement 16 événements, Spark n’accélère pas l’application; le job illustre l’analytics tabulaire extensible, tandis que PostGIS reste responsable des buffers, surfaces et prédicats spatiaux.
-- Projet QGIS généré puis relu avec PyQGIS : 9/9 couches valides (six d’analyse, frontières régionales, villes, emprise); comptes chargés : 16 séismes, 16 zones, 247 écoles, 33 hôpitaux, 23 relations d’exposition école et 4 relations hôpital.
+- Projet QGIS régénéré avec PyQGIS pour la démo : 13/13 couches valides (six analytiques PostGIS, quatre couches d’affichage SIMULATED, trois contextuelles); la carte montre le cercle pointillé magenta, l’étoile étiquetée et les expositions simulées en rouge. Les vues filtrent USGS et SIMULATED séparément.
 - Fond de contexte préparé depuis Natural Earth 5.1.1 : 7 polygones de pays/pays voisins et 26 villes marocaines. Ils servent au repérage, pas à l’analyse des expositions. La représentation des frontières suit la politique cartographique par défaut de Natural Earth; elle n’est pas présentée comme une délimitation juridique.
 - Aucun chiffre d’exposition ni résultat de données n’a été fabriqué.
 

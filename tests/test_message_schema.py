@@ -19,8 +19,22 @@ def valid_event(**updates):
 def test_valid_event_is_normalized():
     event = validate_event(valid_event())
     assert event["event_id"] == "us7000demo"
+    assert event["source_type"] == "USGS"
     assert event["magnitude"] == 4.2
     assert event["occurred_at"].endswith("+00:00")
+
+
+def test_simulated_source_is_preserved():
+    event = validate_event(valid_event(source_type="SIMULATED"))
+    assert event["source_type"] == "SIMULATED"
+
+
+def test_rejects_unknown_source_type():
+    try:
+        validate_event(valid_event(source_type="NOT-USGS"))
+        assert False, "unknown event source should be rejected"
+    except InvalidEvent:
+        pass
 
 
 def test_rejects_missing_magnitude():

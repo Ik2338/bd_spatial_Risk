@@ -40,9 +40,9 @@ def import_earthquakes(start_time: str | None = None, min_magnitude: float | Non
             ([e[k] for k in ("usgs_id", "occurred_at", "magnitude", "depth_km", "place", "source_url", "longitude", "latitude")] for e in events),
         )
         cur.execute("""
-            INSERT INTO app.seismes (usgs_id, occurred_at, magnitude, depth_km, place, source_url, geom)
+            INSERT INTO app.seismes (usgs_id, occurred_at, magnitude, depth_km, place, source_url, geom, source_type)
             SELECT usgs_id, occurred_at, magnitude, depth_km, place, source_url,
-                   ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)
+                   ST_SetSRID(ST_MakePoint(longitude, latitude), 4326), 'USGS'
             FROM stage_seismes
             WHERE usgs_id IS NOT NULL AND magnitude IS NOT NULL
               AND longitude BETWEEN -180 AND 180 AND latitude BETWEEN -90 AND 90
@@ -53,6 +53,7 @@ def import_earthquakes(start_time: str | None = None, min_magnitude: float | Non
                 place = EXCLUDED.place,
                 source_url = EXCLUDED.source_url,
                 geom = EXCLUDED.geom,
+                source_type = 'USGS',
                 ingested_at = now()
         """)
         cur.execute("SELECT app.refresh_risk_zone(usgs_id) FROM stage_seismes WHERE usgs_id IS NOT NULL")
@@ -104,7 +105,7 @@ def import_facilities() -> int:
 def fetch_zone_statistics() -> list[dict[str, Any]]:
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
-            SELECT usgs_id, occurred_at, magnitude, lieu, niveau, rayon_m,
+            SELECT usgs_id, source_type, occurred_at, magnitude, lieu, niveau, rayon_m,
                    round(surface_km2::numeric, 2) AS surface_km2, ecoles_exposees, hopitaux_exposes
             FROM app.statistiques_zones ORDER BY occurred_at DESC
         """)
@@ -115,7 +116,7 @@ def fetch_zone_statistics() -> list[dict[str, Any]]:
 def fetch_level_statistics() -> list[dict[str, Any]]:
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
-            SELECT niveau, nombre_zones, expositions_ecoles, expositions_hopitaux, expositions_totales
+            SELECT source_type, niveau, nombre_zones, expositions_ecoles, expositions_hopitaux, expositions_totales
             FROM app.statistiques_niveaux
             ORDER BY nombre_zones DESC, niveau
         """)

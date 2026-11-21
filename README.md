@@ -13,6 +13,7 @@ flowchart LR
   ING --> PG[(PostgreSQL 18 + PostGIS 3.7)]
   PG --> QGIS[QGIS Desktop]
   PG --> PROD[Producer Python]
+  SIM[Demo event SIMULATED] --> PROD
   PROD --> K[(Apache Kafka 4.4 / seismic.events)]
   K --> CONS[Consumer Python]
   CONS --> PG
@@ -21,7 +22,7 @@ flowchart LR
   SPARK --> CSV[Annual summary CSV]
 ```
 
-PostgreSQL/PostGIS est le stockage et le moteur spatial. Le Producer publie un véritable événement USGS déjà importé; le Consumer valide le JSON, rend l’écriture idempotente et appelle la fonction PostGIS de recalcul de zone. QGIS lit les tables et les vues d’exposition directement dans PostGIS. Compose utilise l’image officielle native Kafka 4.4 pour l’environnement local de test; Apache la destine au développement et aux essais, pas à un déploiement de production.
+PostgreSQL/PostGIS est le stockage et le moteur spatial. Le Producer peut republier un événement USGS réel ou un événement de démonstration fixe `SIMULATED` près de Marrakech; le Consumer valide le JSON, persiste `source_type`, rend l’écriture idempotente et recalcule la zone PostGIS. Les vues et les statistiques séparent les lignes `USGS` des lignes `SIMULATED`. QGIS garde ses événements USGS dans des couches distinctes et montre le scénario Kafka avec un cercle pointillé magenta et des établissements exposés dédiés en rouge. Compose utilise l’image officielle native Kafka 4.4 pour l’environnement local de test; Apache la destine au développement et aux essais, pas à un déploiement de production.
 
 Le Docker Compose utilise une base isolée sur le port `55432` par défaut (le PostgreSQL local peut déjà utiliser `5432`) et Kafka sur `9092`. Dans l’environnement préparé pour cette démonstration, `POSTGRES_PORT` et `DB_PORT` sont réglés à `55434`. Le volume Docker `postgis_data` conserve les données. Aucun mot de passe n’est inclus dans le dépôt : `scripts/bootstrap.ps1` génère un `.env` local ignoré par Git.
 
@@ -62,6 +63,14 @@ Pour lancer le scénario complet avec les données réelles :
 
 Cette commande importe les séismes USGS depuis la date configurée, importe écoles et hôpitaux OSM, publie le dernier événement réel dans Kafka, le fait consommer, puis affiche les statistiques calculées. Elle nécessite un accès Internet et peut être ralentie par les limites du service Overpass.
 
+Pour rendre Kafka visible sur la carte après avoir chargé les données réelles, lancer :
+
+```powershell
+.\scripts\demo_kafka_simulated.ps1
+```
+
+Ce scénario publie et consomme `SIMULATED-MARRAKECH-KAFKA-DEMO` (M5,5, 25 km) puis régénère le projet QGIS et son aperçu. Les relances mettent à jour le même identifiant; elles n’empilent pas de séismes de démonstration. Le compte USGS reste séparé du test simulé dans les vues statistiques.
+
 Commandes séparées :
 
 ```powershell
@@ -98,7 +107,7 @@ Rayons par magnitude : inférieur à 4 → 5 km; 4 à moins de 5 → 10 km; 5 à
 
 ## QGIS
 
-Le script `scripts/build_qgis_project.py` crée `qgis/Carte_risque_sismique.qgz` avec six couches analytiques PostGIS et trois couches de contexte (frontières régionales, villes marocaines et rectangle d’étude). La mise en page juxtapose le détail Al Haouz-Marrakech avec une carte du Maroc nommant 26 villes et montrant les pays voisins. Les polygones sont classés par niveau et les établissements exposés ressortent en rouge. Pour voir la carte, démarrer les services avec `scripts/start.ps1`, puis ouvrir le fichier `.qgz` dans QGIS via **Projet > Ouvrir**. Un aperçu PNG est disponible dans `qgis/Apercu_carte_risque.png`. Les paramètres de connexion sont stockés dans le projet QGIS local; éviter de distribuer ce fichier avec le `.env` ou les identifiants.
+Le script `scripts/build_qgis_project.py` crée `qgis/Carte_risque_sismique.qgz` avec six couches analytiques PostGIS, quatre couches réservées à la démo `SIMULATED` et trois couches de contexte. La mise en page juxtapose le détail Al Haouz-Marrakech avec une carte du Maroc nommant 26 villes et montrant les pays voisins. Les expositions `SIMULATED` sont rouges, l’épicentre de démonstration est une étoile et sa zone un cercle pointillé magenta; les couches USGS restent séparées. Pour voir la carte, ouvrir le `.qgz` dans QGIS via **Projet > Ouvrir**. Un aperçu PNG est disponible dans `qgis/Apercu_carte_risque.png`. Les paramètres de connexion sont stockés dans le projet QGIS local; éviter de distribuer ce fichier avec le `.env` ou les identifiants.
 
 Les frontières et les villes de contexte sont préparées localement à partir des GeoJSON Natural Earth 5.1.1. Cette couche est cartographique : elle ne participe pas aux opérations spatiales ni aux comptes d’exposition. Les villes Natural Earth constituent une sélection, pas un répertoire exhaustif. Les frontières utilisent la représentation par défaut de Natural Earth; elles servent au repérage et ne constituent pas une délimitation juridique.
 

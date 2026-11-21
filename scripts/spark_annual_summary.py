@@ -32,6 +32,7 @@ def main() -> int:
             .option("driver", "org.postgresql.Driver")
             .option("fetchsize", "1000")
             .load()
+            .where(F.col("source_type") == "USGS")
         )
 
         valid = (

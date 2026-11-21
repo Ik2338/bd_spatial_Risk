@@ -9,7 +9,7 @@ from . import __version__
 from .config import settings
 from .db import connect, initialize_schema
 from .importers import fetch_level_statistics, fetch_zone_statistics, import_earthquakes, import_facilities
-from .kafka_flow import consume, publish_latest
+from .kafka_flow import consume, publish_latest, publish_simulated_marrakech
 
 
 def _configure_logging(verbose: bool) -> None:
@@ -31,8 +31,13 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("import-facilities", help="Importer écoles et hôpitaux OpenStreetMap via Overpass")
     commands.add_parser("stats", help="Afficher les statistiques d'exposition calculées par PostGIS")
     commands.add_parser("publish-latest", help="Publier le dernier séisme USGS importé dans Kafka")
+    commands.add_parser("publish-simulated", help="Publier le séisme de démonstration SIMULATED près de Marrakech")
     consumer = commands.add_parser("consume", help="Consommer Kafka et écrire les séismes dans PostGIS")
     consumer.add_argument("--max-messages", type=int, default=None, help="Arrêter après N messages; sinon écouter en continu")
+    consumer.add_argument("--event-id", default=None, help="Continuer jusqu’à la consommation de cet identifiant")
+    consumer.add_argument("--timeout", type=int, default=60, help="Délai maximal en secondes avec --event-id")
+    simulated = commands.add_parser("demo-simulated", help="Publier, consommer et mesurer l’événement SIMULATED Marrakech")
+    simulated.add_argument("--timeout", type=int, default=60, help="Délai maximal d’attente du Consumer Kafka")
     health = commands.add_parser("health", help="Vérifier PostGIS et Kafka")
     return parser
 
@@ -71,8 +76,29 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Total zones: {len(rows)}; niveaux représentés: {len(levels)}")
         elif args.command == "publish-latest":
             print(f"Séisme envoyé dans Kafka: {publish_latest()}")
+        elif args.command == "publish-simulated":
+            print(f"Événement SIMULATED publié dans Kafka: {publish_simulated_marrakech()}")
         elif args.command == "consume":
-            print(f"Messages Kafka consommés: {consume(args.max_messages)}")
+            print(f"Messages Kafka consommés: {consume(args.max_messages, args.event_id, args.timeout)}")
+        elif args.command == "demo-simulated":
+            event_id = publish_simulated_marrakech()
+            print(f"Producer Kafka: événement SIMULATED publié, id={event_id}")
+            processed = consume(target_event_id=event_id, target_timeout_seconds=args.timeout)
+            print(f"Consumer Kafka: message ciblé traité ({processed} message(s) lus jusque-là)")
+            with connect() as conn, conn.cursor() as cur:
+                cur.execute("""
+                    SELECT source_type, magnitude, rayon_m,
+                           round(surface_km2::numeric, 2), ecoles_exposees, hopitaux_exposes
+                    FROM app.statistiques_zones WHERE usgs_id = %s
+                """, (event_id,))
+                row = cur.fetchone()
+            if row is None:
+                raise RuntimeError("Le Consumer n’a pas créé la zone PostGIS de l’événement SIMULATED.")
+            print(json.dumps({
+                "event_id": event_id, "source_type": row[0], "magnitude": row[1],
+                "rayon_m": row[2], "surface_km2": float(row[3]),
+                "ecoles_exposees": row[4], "hopitaux_exposes": row[5],
+            }, ensure_ascii=False, indent=2))
         elif args.command == "health":
             _health()
         return 0

@@ -15,6 +15,21 @@ CREATE TABLE IF NOT EXISTS app.seismes (
     CONSTRAINT seismes_lon_lat CHECK (ST_X(geom) BETWEEN -180 AND 180 AND ST_Y(geom) BETWEEN -90 AND 90)
 );
 
+-- Existing catalog rows become USGS by default; synthetic demo events stay explicit.
+ALTER TABLE app.seismes ADD COLUMN IF NOT EXISTS source_type text NOT NULL DEFAULT 'USGS';
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'seismes_source_type_check'
+          AND conrelid = 'app.seismes'::regclass
+    ) THEN
+        ALTER TABLE app.seismes ADD CONSTRAINT seismes_source_type_check
+            CHECK (source_type IN ('USGS', 'SIMULATED'));
+    END IF;
+END;
+$$;
+
 CREATE TABLE IF NOT EXISTS app.ecoles (
     osm_key text PRIMARY KEY,
     name text,
@@ -72,6 +87,7 @@ CREATE INDEX IF NOT EXISTS ecoles_geom_gist ON app.ecoles USING GIST (geom);
 CREATE INDEX IF NOT EXISTS hopitaux_geom_gist ON app.hopitaux USING GIST (geom);
 CREATE INDEX IF NOT EXISTS zones_geom_gist ON app.zones_risque USING GIST (geom);
 CREATE INDEX IF NOT EXISTS seismes_time_idx ON app.seismes (occurred_at DESC);
+CREATE INDEX IF NOT EXISTS seismes_source_type_idx ON app.seismes (source_type);
 
 CREATE OR REPLACE FUNCTION app.refresh_risk_zone(p_usgs_id text)
 RETURNS void
@@ -121,15 +137,33 @@ $$;
 
 CREATE OR REPLACE VIEW app.ecoles_exposees AS
 SELECT DISTINCT z.usgs_id || ':' || e.osm_key AS exposure_id,
-       z.usgs_id, z.niveau, e.osm_key, e.name, e.education_type, e.geom
+       z.usgs_id, z.niveau, e.osm_key, e.name, e.education_type, e.geom, s.source_type
 FROM app.zones_risque z
+JOIN app.seismes s USING (usgs_id)
 JOIN app.ecoles e ON ST_Within(e.geom, z.geom);
 
 CREATE OR REPLACE VIEW app.hopitaux_exposes AS
 SELECT DISTINCT z.usgs_id || ':' || h.osm_key AS exposure_id,
-       z.usgs_id, z.niveau, h.osm_key, h.name, h.healthcare_type, h.geom
+       z.usgs_id, z.niveau, h.osm_key, h.name, h.healthcare_type, h.geom, s.source_type
 FROM app.zones_risque z
+JOIN app.seismes s USING (usgs_id)
 JOIN app.hopitaux h ON ST_Within(h.geom, z.geom);
+
+CREATE OR REPLACE VIEW app.zones_risque_cartographie AS
+SELECT z.usgs_id, s.source_type, s.place, s.magnitude, z.niveau, z.rayon_m,
+       z.geom, z.calculee_at
+FROM app.zones_risque z
+JOIN app.seismes s USING (usgs_id);
+
+CREATE OR REPLACE VIEW app.ecoles_exposees_simulees AS
+SELECT exposure_id, usgs_id, source_type, niveau, osm_key, name, education_type, geom
+FROM app.ecoles_exposees
+WHERE source_type = 'SIMULATED';
+
+CREATE OR REPLACE VIEW app.hopitaux_exposes_simules AS
+SELECT exposure_id, usgs_id, source_type, niveau, osm_key, name, healthcare_type, geom
+FROM app.hopitaux_exposes
+WHERE source_type = 'SIMULATED';
 
 CREATE OR REPLACE VIEW app.statistiques_zones AS
 SELECT z.usgs_id,
@@ -140,7 +174,8 @@ SELECT z.usgs_id,
        z.rayon_m,
        ST_Area(ST_Transform(z.geom, 32629)) / 1000000.0 AS surface_km2,
        (SELECT count(*) FROM app.ecoles e WHERE ST_Within(e.geom, z.geom)) AS ecoles_exposees,
-       (SELECT count(*) FROM app.hopitaux h WHERE ST_Within(h.geom, z.geom)) AS hopitaux_exposes
+       (SELECT count(*) FROM app.hopitaux h WHERE ST_Within(h.geom, z.geom)) AS hopitaux_exposes,
+       s.source_type
 FROM app.zones_risque z
 JOIN app.seismes s USING (usgs_id);
 
@@ -149,8 +184,9 @@ SELECT niveau,
        count(*) AS nombre_zones,
        sum(ecoles_exposees) AS expositions_ecoles,
        sum(hopitaux_exposes) AS expositions_hopitaux,
-       sum(ecoles_exposees + hopitaux_exposes) AS expositions_totales
+       sum(ecoles_exposees + hopitaux_exposes) AS expositions_totales,
+       source_type
 FROM app.statistiques_zones
-GROUP BY niveau;
+GROUP BY source_type, niveau;
 
 COMMENT ON TABLE app.zones_risque IS 'Zones tampons théoriques pour une démonstration pédagogique; elles ne prédisent pas les dégâts réels.';
