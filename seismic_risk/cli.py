@@ -9,7 +9,14 @@ from . import __version__
 from .config import settings
 from .db import connect, initialize_schema
 from .importers import fetch_level_statistics, fetch_zone_statistics, import_earthquakes, import_facilities
-from .kafka_flow import consume, publish_latest, publish_simulated_marrakech
+from .kafka_flow import (
+    consume,
+    poll_usgs_once,
+    publish_latest,
+    publish_simulated_marrakech,
+    publish_simulated_study_area,
+    watch_usgs,
+)
 
 
 def _configure_logging(verbose: bool) -> None:
@@ -32,6 +39,18 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("stats", help="Afficher les statistiques d'exposition calculées par PostGIS")
     commands.add_parser("publish-latest", help="Publier le dernier séisme USGS importé dans Kafka")
     commands.add_parser("publish-simulated", help="Publier le séisme de démonstration SIMULATED près de Marrakech")
+    random_demo = commands.add_parser("demo-random", help="Publier plusieurs séismes SIMULATED reproductibles dans l'emprise OSM")
+    random_demo.add_argument("--count", type=int, default=5)
+    random_demo.add_argument("--seed", type=int, default=42)
+    usgs_demo = commands.add_parser("demo-usgs", help="Faire passer des événements récents USGS de la zone étudiée dans Kafka")
+    usgs_demo.add_argument("--lookback-hours", type=int, default=168)
+    usgs_demo.add_argument("--max-events", type=int, default=10)
+    usgs_demo.add_argument("--timeout", type=int, default=90)
+    watcher = commands.add_parser("watch-usgs", help="Producteur Kafka qui surveille périodiquement l'API USGS dans la zone étudiée")
+    watcher.add_argument("--poll-seconds", type=int, default=60)
+    watcher.add_argument("--lookback-minutes", type=int, default=10)
+    watcher.add_argument("--min-magnitude", type=float, default=None)
+    watcher.add_argument("--once", action="store_true", help="Faire une seule interrogation puis quitter")
     consumer = commands.add_parser("consume", help="Consommer Kafka et écrire les séismes dans PostGIS")
     consumer.add_argument("--max-messages", type=int, default=None, help="Arrêter après N messages; sinon écouter en continu")
     consumer.add_argument("--event-id", default=None, help="Continuer jusqu’à la consommation de cet identifiant")
@@ -78,6 +97,43 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Séisme envoyé dans Kafka: {publish_latest()}")
         elif args.command == "publish-simulated":
             print(f"Événement SIMULATED publié dans Kafka: {publish_simulated_marrakech()}")
+        elif args.command == "demo-random":
+            event_ids = publish_simulated_study_area(args.count, args.seed)
+            consume(target_event_id=event_ids[-1], target_timeout_seconds=90)
+            with connect() as conn, conn.cursor() as cur:
+                cur.execute("""
+                    SELECT usgs_id, source_type, lieu, magnitude, rayon_m,
+                           round(surface_km2::numeric, 2), ecoles_exposees, hopitaux_exposes
+                    FROM app.statistiques_zones WHERE usgs_id = ANY(%s) ORDER BY usgs_id
+                """, (event_ids,))
+                columns = [d.name for d in cur.description]
+                rows = [dict(zip(columns, row)) for row in cur.fetchall()]
+            print(json.dumps({"seed": args.seed, "events": rows}, ensure_ascii=False, indent=2, default=str))
+        elif args.command == "demo-usgs":
+            if args.lookback_hours < 1 or args.max_events < 1:
+                raise ValueError("lookback-hours et max-events doivent être positifs")
+            event_ids = poll_usgs_once(args.lookback_hours * 60, max_events=args.max_events)
+            if event_ids:
+                consume(target_event_id=event_ids[-1], target_timeout_seconds=args.timeout)
+            if not event_ids:
+                print("Aucun événement USGS trouvé dans l'emprise et la période demandées.")
+            with connect() as conn, conn.cursor() as cur:
+                cur.execute("""
+                    SELECT usgs_id, source_type, lieu, magnitude, rayon_m,
+                           round(surface_km2::numeric, 2), ecoles_exposees, hopitaux_exposes
+                    FROM app.statistiques_zones WHERE usgs_id = ANY(%s) ORDER BY occurred_at DESC
+                """, (event_ids,))
+                columns = [d.name for d in cur.description]
+                rows = [dict(zip(columns, row)) for row in cur.fetchall()]
+            print(json.dumps({"source": "USGS", "events": rows}, ensure_ascii=False, indent=2, default=str))
+        elif args.command == "watch-usgs":
+            count = watch_usgs(
+                poll_seconds=args.poll_seconds,
+                lookback_minutes=args.lookback_minutes,
+                min_magnitude=args.min_magnitude,
+                max_polls=1 if args.once else None,
+            )
+            print(f"Événements USGS publiés dans Kafka: {count}")
         elif args.command == "consume":
             print(f"Messages Kafka consommés: {consume(args.max_messages, args.event_id, args.timeout)}")
         elif args.command == "demo-simulated":

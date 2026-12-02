@@ -114,8 +114,8 @@ def add_morocco_layout(project, detail_layers, countries_layer, cities_layer, st
     make_map_item(layout, [cities_layer, study_area_layer, countries_layer], country_extent, 188, 40, 97, 112)
 
     add_label(layout, "LÉGENDE DES COUCHES", 188, 154, 97, 5, 8, "#17324d", True)
-    add_label(layout, "SIMULATED M5,5 : étoile jaune, cercle magenta", 188, 160, 97, 8, 6.5, "#a00075")
-    add_label(layout, "Expositions de cette démo Kafka : rouges", 188, 168, 97, 8, 6.5, "#c00035")
+    add_label(layout, "SIMULATED : étoiles jaunes, cercles magenta", 188, 160, 97, 8, 6.5, "#a00075")
+    add_label(layout, "Expositions des démos Kafka : rouges", 188, 168, 97, 8, 6.5, "#c00035")
     add_label(layout, "Zones USGS : couleurs selon la magnitude", 188, 176, 97, 8, 6.5, "#641e4b")
     add_label(layout, "Écoles : triangles bleus; hôpitaux : croix vertes", 188, 184, 97, 8, 6.5, "#286a9b")
     add_label(layout, "Les événements réels restent dans leur couche USGS", 188, 192, 97, 7, 6.3, "#24313d")
@@ -161,7 +161,7 @@ def main() -> None:
     project.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
 
     zones = make_layer("app", "zones_risque_cartographie", "geom", "usgs_id", "Zones de risque - événements USGS", "source_type = 'USGS'")
-    simulated_zones = make_layer("app", "zones_risque_cartographie", "geom", "usgs_id", "Zone pointillée - SIMULATED Kafka", "source_type = 'SIMULATED'")
+    simulated_zones = make_layer("app", "zones_risque_cartographie", "geom", "usgs_id", "Zones pointillées - SIMULATED Kafka", "source_type = 'SIMULATED'")
     colors = {
         "Modere": ("244,208,63,80", "#b7950b"),
         "Eleve": ("243,156,18,90", "#af601a"),
@@ -194,7 +194,7 @@ def main() -> None:
 
     earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Séismes USGS", "source_type = 'USGS'")
     earthquakes.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "circle", "color": "35,35,40,255", "outline_color": "255,255,255,255", "size": "2.5"}))
-    simulated_earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Événement SIMULATED - Kafka", "source_type = 'SIMULATED'")
+    simulated_earthquakes = make_layer("app", "seismes", "geom", "usgs_id", "Événements SIMULATED - Kafka", "source_type = 'SIMULATED'")
     simulated_earthquakes.renderer().setSymbol(QgsMarkerSymbol.createSimple({"name": "star", "color": "255,215,0,255", "outline_color": "160,0,115,255", "outline_width": "1.0", "size": "7.0"}))
     simulated_labels = QgsPalLayerSettings()
     simulated_labels.fieldName = "place"

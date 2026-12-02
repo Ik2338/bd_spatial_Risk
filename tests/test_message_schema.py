@@ -69,3 +69,36 @@ def test_rejects_naive_timestamp():
         assert False, "timestamp without a timezone should be rejected"
     except InvalidEvent:
         pass
+
+
+
+
+
+
+
+"""
+@'
+\timing on
+CREATE SCHEMA IF NOT EXISTS test_perf;
+DROP TABLE IF EXISTS test_perf.points_test;
+CREATE TABLE test_perf.points_test AS
+SELECT g AS id, ST_SetSRID(ST_MakePoint(-8.8 + random()*1.8, 30.3 + random()*1.7), 4326) AS geom
+FROM generate_series(1, 500000) AS g;
+ANALYZE test_perf.points_test;
+
+\echo ===== SANS INDEX =====
+EXPLAIN (ANALYZE, BUFFERS)
+WITH z AS (SELECT ST_Transform(ST_Buffer(ST_Transform(ST_SetSRID(ST_MakePoint(-8.39, 31.06), 4326), 32629), 5000), 4326) AS geom)
+SELECT count(*) FROM test_perf.points_test p, z WHERE ST_Within(p.geom, z.geom);
+
+CREATE INDEX idx_points_test_geom ON test_perf.points_test USING GIST (geom);
+ANALYZE test_perf.points_test;
+
+\echo ===== AVEC INDEX GIST =====
+EXPLAIN (ANALYZE, BUFFERS)
+WITH z AS (SELECT ST_Transform(ST_Buffer(ST_Transform(ST_SetSRID(ST_MakePoint(-8.39, 31.06), 4326), 32629), 5000), 4326) AS geom)
+SELECT count(*) FROM test_perf.points_test p, z WHERE ST_Within(p.geom, z.geom);
+'@ | docker exec -i seismic-risk-postgis psql -U seismic_app -d seismic_risk
+
+##
+"""

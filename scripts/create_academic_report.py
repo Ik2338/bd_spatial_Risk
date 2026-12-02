@@ -1,6 +1,7 @@
 """Create the French academic report and presentation guide for the project."""
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -26,6 +27,12 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs" / "Rapport_academique_risque_sismique.pdf"
 MAP = ROOT / "qgis" / "Apercu_carte_risque.png"
+FRENCH_MONTHS = (
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+)
+TODAY = date.today()
+REPORT_DATE = f"{TODAY.day} {FRENCH_MONTHS[TODAY.month - 1]} {TODAY.year}"
 
 NAVY = colors.HexColor("#17324D")
 BLUE = colors.HexColor("#286A9B")
@@ -150,7 +157,7 @@ def later_page(canvas, doc):
     canvas.drawString(18 * mm, height - 10.7 * mm, "ANALYSE SPATIALE DES RISQUES SISMIQUES")
     canvas.setFont("Arial", 7.2)
     canvas.setFillColor(MUTED)
-    canvas.drawString(18 * mm, 9 * mm, "Guide académique et de soutenance | 20 novembre 2026")
+    canvas.drawString(18 * mm, 9 * mm, f"Guide académique et de soutenance | {REPORT_DATE}")
     canvas.drawRightString(width - 18 * mm, 9 * mm, f"Page {doc.page}")
     canvas.restoreState()
 
@@ -277,6 +284,8 @@ def build_story():
     story += [data_table(arch_rows, [43 * mm, 53 * mm, 78 * mm], font=7.3)]
     story += [P("Flux Kafka", "H2x")]
     story += [P("Pour rendre ce flux visible sur la carte, une commande dédiée envoie un événement explicitement synthétique : identifiant stable SIMULATED-MARRAKECH-KAFKA-DEMO, magnitude 5,5, coordonnées proches de Marrakech et source_type=SIMULATED. Le Consumer attend cet identifiant précis, l’enregistre et recalcule le buffer dans PostGIS. Les imports USGS restent marqués USGS; les vues et couches QGIS filtrent les deux types séparément. Le script scripts/demo_kafka_simulated.ps1 automatise la publication, la consommation et la régénération de la carte. Une relance met à jour le même identifiant au lieu d’ajouter un nouveau séisme.")]
+    story += [P("Un producteur complémentaire surveille les séismes réels récents : watch-usgs interroge périodiquement l’API FDSN USGS au format GeoJSON dans l’emprise configurée, publie chaque séisme dans Kafka, puis le Consumer le persiste et calcule sa zone. C’est un polling régulier, pas une connexion push. La commande demo-usgs permet un essai borné par une période et un maximum d’événements; l’import historique batch reste un chemin direct séparé.")]
+    story += [P("La commande demo-random publie plusieurs événements SIMULATED reproductibles selon une graine. Ils restent dans l’emprise Al Haouz–Marrakech où les établissements OSM ont été importés; les disperser sur tout le Maroc sans importer la couverture OSM nationale rendrait les comptages incomplets.")]
     flow_rows = [
         [P("1. Producer", "Calloutx"), P("2. Topic", "Calloutx"), P("3. Consumer", "Calloutx"), P("4. PostGIS", "Calloutx")],
         [P("Sélectionne le dernier séisme importé et publie un JSON versionné.", "Smallx"), P("seismic.events transporte le message; les clés facilitent le suivi.", "Smallx"), P("Valide le schéma, réalise un upsert idempotent et acquitte après écriture.", "Smallx"), P("Met à jour le séisme et recalcule la zone associée.", "Smallx")],
@@ -306,13 +315,14 @@ def build_story():
         ["Séisme de référence", "8 septembre 2023; M 6,8", "Événement USGS us7000kufc, lieu indiqué : Al Haouz"],
         ["Zone de référence", "50 km; 7 803,61 km²", "Buffer théorique calculé en projection métrique"],
         ["Établissements — événement USGS M6,8", "22 écoles; 4 hôpitaux", "Zone pédagogique de 50 km; ST_Within"],
-        ["Établissements — démo SIMULATED M5,5", "149 écoles; 22 hôpitaux", "Zone de 25 km près de Marrakech; résultat distinct du catalogue USGS"],
-        ["Toutes les zones", "23 relations école; 4 relations hôpital", "Occurrences événement-établissement, pas nécessairement des établissements uniques"],
+        ["Démo fixe SIMULATED M5,5", "149 écoles; 22 hôpitaux", "Zone de 25 km près de Marrakech; distinct du catalogue USGS"],
+        ["5 démos SIMULATED aléatoires", "19 relations école; 1 relation hôpital", "Graine 42; événements dans l’emprise Al Haouz–Marrakech"],
+        ["Toutes les zones calculées", "191 relations école; 27 relations hôpital", "Relations USGS + SIMULATED, pas nécessairement des établissements uniques"],
         ["Synthèse Spark", "16 événements regroupés sur 8 années; 0 invalide; 0 profondeur absente", "Agrégation Spark SQL lue depuis PostGIS et enregistrée dans une table dérivée"],
     ]
     story += [data_table(result_rows, [43 * mm, 52 * mm, 76 * mm], font=7.2)]
     story += [P("Lecture des résultats", "H2x")]
-    story += [P("Pour le séisme USGS de M6,8, le buffer pédagogique de 50 km compte 22 écoles et 4 hôpitaux. La démonstration Kafka distincte est un scénario synthétique M5,5 près de Marrakech : son rayon de 25 km couvre 1 950,90 km² et contient 149 écoles et 22 hôpitaux selon les données OSM chargées. Ces résultats décrivent une inclusion géométrique dans un cercle pédagogique, pas des dégâts observés ni des établissements uniques à l’échelle nationale.")]
+    story += [P("Pour le séisme USGS de M6,8, le buffer pédagogique de 50 km compte 22 écoles et 4 hôpitaux. La démo fixe Kafka M5,5 près de Marrakech donne 1 950,90 km², 149 écoles et 22 hôpitaux. Cinq simulations reproductibles supplémentaires (graine 42), réparties dans l’emprise OSM, totalisent 19 expositions d’écoles et une d’hôpital. Ces nombres décrivent des relations d’inclusion géométrique à l’intérieur de cercles pédagogiques, pas des dommages observés ni des établissements uniques à l’échelle nationale.")]
     story += [P("Limites à expliquer", "H2x")]
     story += [bullet("Les rayons 5, 10, 25 et 50 km sont des seuils de scénario définis pour le projet, et non des distances réglementaires ou des isosurfaces physiques."),
               bullet("Un buffer circulaire ignore profondeur, mécanisme de rupture, sols, effets de site, vulnérabilité des bâtiments et normes parasismiques."),
@@ -353,8 +363,8 @@ def build_story():
         "J’ai choisi l’emprise Al Haouz-Marrakech pour étudier le séisme du 8 septembre 2023. Les données sismiques comprennent notamment l’identifiant, la date, la magnitude, la profondeur et les coordonnées. Les données OpenStreetMap recensent les écoles et les hôpitaux présents dans l’emprise. À l’import, les réponses sont contrôlées puis chargées par lots dans des tables temporaires avant leur insertion dans les tables métier.",
         "Le modèle distingue les séismes, les écoles, les hôpitaux, les règles de risque et les zones calculées. Les coordonnées d’origine sont conservées en EPSG:4326. Je construis les points avec ST_MakePoint en passant la longitude puis la latitude et j’attribue le SRID 4326 avec ST_SetSRID. Pour obtenir des distances en mètres, je transforme les points en EPSG:32629. Cette distinction est importante : ST_SetSRID décrit le système de coordonnées, tandis que ST_Transform convertit réellement les coordonnées.",
         "Les rayons de 5, 10, 25 et 50 kilomètres sont des paramètres pédagogiques associés à des intervalles de magnitude. Je calcule chaque zone avec ST_Buffer dans le système projeté, puis je la transforme en EPSG:4326 pour la stocker et la cartographier. Ensuite, ST_Within vérifie quels points d’école ou d’hôpital sont contenus dans chaque polygone. ST_Area, après projection métrique, calcule la superficie de la zone en kilomètres carrés. Des index GiST accélèrent les opérations spatiales.",
-        "L’application comporte un flux Kafka pour illustrer le traitement événementiel. Pour que son effet soit visible, je publie un événement synthétique explicitement étiqueté SIMULATED : magnitude 5,5 près de Marrakech. Le Consumer valide le JSON, l’enregistre sous un identifiant stable, puis PostGIS recalcule la zone; QGIS l’affiche dans des couches distinctes du catalogue USGS. Une relance met à jour cet événement au lieu d’en créer un doublon. Kafka ne se connecte pas directement au flux temps réel USGS; il illustre le découplage entre la réception et le traitement. Les messages mal formés sont isolés dans un topic de rejet.",
-        "Le catalogue comprend 16 séismes USGS, auxquels la démonstration ajoute un seul événement SIMULATED, ainsi que 247 écoles et 33 hôpitaux OSM. Pour le séisme USGS de magnitude 6,8, le rayon pédagogique est de 50 kilomètres et la surface de 7 803,61 kilomètres carrés; la zone compte 22 écoles et 4 hôpitaux. Le scénario Kafka M5,5 près de Marrakech crée un cercle de 25 kilomètres, 1 950,90 kilomètres carrés, 149 écoles et 22 hôpitaux exposés géométriquement. Il s’agit d’une simulation explicitement séparée des observations USGS et non d’une prédiction de dégâts.",
+        "L’application comporte un flux Kafka pour traiter les événements sismiques. Le producteur watch-usgs interroge périodiquement l’API USGS GeoJSON dans l’emprise étudiée, publie les séismes réels récents, et le Consumer valide puis enregistre chaque événement avant le recalcul PostGIS. Il s’agit de polling, pas d’un abonnement push. Pour une démonstration contrôlée, je publie aussi un séisme M5,5 près de Marrakech explicitement étiqueté SIMULATED; la carte distingue ces scénarios des données USGS. demo-random permet enfin d’afficher plusieurs séismes simulés avec une graine reproductible. Les messages mal formés sont isolés dans un topic de rejet.",
+        "Le catalogue comprend 16 séismes USGS, un événement Kafka SIMULATED fixe et cinq scénarios SIMULATED reproductibles, ainsi que 247 écoles et 33 hôpitaux OSM dans l’emprise étudiée. Pour le séisme USGS de magnitude 6,8, le rayon pédagogique est de 50 kilomètres et la surface de 7 803,61 kilomètres carrés; la zone compte 22 écoles et 4 hôpitaux. Le scénario Kafka M5,5 près de Marrakech crée un cercle de 25 kilomètres, 1 950,90 kilomètres carrés, 149 écoles et 22 hôpitaux exposés géométriquement. Les cinq simulations à graine 42 produisent en plus 19 expositions d’écoles et une d’hôpital. Il s’agit de simulations explicitement séparées des observations USGS et non d’une prédiction de dégâts.",
         "La principale limite est que les rayons sont des hypothèses pédagogiques et non un modèle scientifique de propagation ou de vulnérabilité. La précision dépend aussi de la complétude d’OpenStreetMap. En conclusion, le projet met en pratique l’import spatial, les SCR, les buffers, les relations topologiques, les mesures et la visualisation QGIS dans une chaîne reproductible."
     ]
     for paragraph in speech:
@@ -392,29 +402,31 @@ def build_story():
     kafka_rows = [
         ["Étape", "Ce que fait exactement le code", "Pourquoi"],
         ["Topics", "ensure_topics crée seismic.events et seismic.events.dead-letter si nécessaire.", "Séparer le flux valide des messages rejetés."],
-        ["Producer", "publish_latest sélectionne le plus récent séisme déjà dans app.seismes; publish_event le valide et le publie avec event_id comme clé.", "Montrer la publication d’un événement réel et son suivi."],
+        ["Producer", "publish_latest rejoue un séisme chargé; watch_usgs interroge les événements GeoJSON récents et les publie avec event_id comme clé.", "Illustrer la publication événementielle et l’idempotence."],
         ["Contrat JSON", "schema_version=1, type earthquake.detected, id, date avec fuseau, magnitude, profondeur, longitude, latitude.", "Versionner l’interface et vérifier les champs/bornes."],
         ["Consumer", "poll lit le topic; validate_event vérifie le message; _persist_event fait un upsert et appelle app.refresh_risk_zone.", "Rendre la consommation répétable et déclencher le traitement spatial."],
         ["Acquittement", "Auto-commit désactivé; offset validé après le traitement base réussi.", "Ne pas acquitter avant l’écriture PostGIS."],
         ["DLQ", "JSON invalide/non conforme envoyé dans seismic.events.dead-letter avec erreur et contenu brut.", "Isoler le message pour diagnostic sans bloquer tout le flux."],
     ]
     story += [data_table(kafka_rows, [26 * mm, 91 * mm, 51 * mm], font=7.0)]
-    story += [P("La commande publish-latest republie un séisme réel déjà chargé; elle sert à vérifier l’idempotence. Pour une démonstration visible, demo-simulated publie au contraire un événement synthétique nouveau, SIMULATED-MARRAKECH-KAFKA-DEMO (M5,5), puis attend son traitement. La zone et les comptes sont recalculés dans PostGIS et les couches QGIS dédiées l’affichent en séparant clairement le simulé des 16 événements USGS. Le résultat vérifié est de 1 950,90 km², 149 écoles et 22 hôpitaux. Ce flux n’est pas un connecteur USGS temps réel et ne présente pas les établissements comme endommagés.")]
+    story += [P("publish-latest republie un événement réel déjà importé pour vérifier l’idempotence. watch-usgs fournit maintenant la surveillance USGS par polling GeoJSON, avec publication Kafka et traitement par le Consumer. demo-simulated donne un scénario M5,5 contrôlé; demo-random ajoute plusieurs événements reproductibles. Tous les objets simulés sont marqués SIMULATED et filtrés dans des couches QGIS distinctes. Les comptes décrivent des inclusions dans les zones et les établissements OSM connus, pas des dégâts observés.")]
     story += [P("Le broker Docker est un seul nœud local, un seul partitionnement simple et une réplication à 1. Cette configuration suffit pour un ordinateur de développement et les essais de bout en bout; elle n’apporte ni haute disponibilité ni garantie de production. La raison pédagogique est de vérifier les rôles Producer, broker, Consumer, validation, acquittement et DLQ sans complexifier l’infrastructure.")]
     story += [PageBreak()]
 
     story += [P("9.6 Où se trouve chaque fonction dans le projet ?", "H1x")]
     code_rows = [
         ["Fichier", "Rôle à expliquer"],
-        ["seismic_risk/data_sources.py", "Requêtes USGS CSV et Overpass JSON; validation/normalisation des coordonnées et attributs."],
+        ["seismic_risk/data_sources.py", "Requêtes USGS CSV/GeoJSON et Overpass JSON; validation et normalisation des coordonnées/attributs."],
         ["seismic_risk/importers.py", "Staging temporaire, COPY FROM STDIN, insertion idempotente et extraction des statistiques."],
         ["db/001_schema.sql", "Tables, contraintes, règles de rayon, index GiST, app.refresh_risk_zone, vues d’exposition/statistiques et ST_Within."],
         ["seismic_risk/message_schema.py", "Contrat JSON version 1 et vérification des champs, types, fuseaux horaires et limites."],
-        ["seismic_risk/kafka_flow.py", "Producer USGS/SIMULATED, Consumer ciblé, upsert, recalcul PostGIS et DLQ."],
+        ["seismic_risk/kafka_flow.py", "Producer USGS GeoJSON par polling, scénarios SIMULATED, Consumer, upsert, recalcul PostGIS et DLQ."],
         ["scripts/demo_kafka_simulated.ps1", "Démo reproductible : événement SIMULATED, consommation Kafka, rebuild et aperçu QGIS."],
+        ["scripts/demo_kafka_usgs.ps1", "Événements récents réels USGS passés par Kafka, puis projet QGIS régénéré."],
+        ["scripts/demo_kafka_random.ps1", "Plusieurs événements synthétiques reproductibles, puis actualisation QGIS."],
         ["scripts/spark_annual_summary.py", "Lecture JDBC de app.seismes, DataFrame Spark SQL, agrégation annuelle, table dérivée et export CSV."],
         ["scripts/spark_summary.ps1", "Démarrage contrôlé des services puis exécution à la demande du job Spark Compose."],
-        ["seismic_risk/cli.py", "Commandes health, init-db, import-earthquakes, import-facilities, publish-latest, consume et stats."],
+        ["seismic_risk/cli.py", "Imports, demo-usgs, watch-usgs, demo-random, publish-latest, consume, health et stats."],
         ["scripts/build_qgis_project.py", "Couches PostGIS, symboles, couches contextuelles, mise en page Maroc + zoom régional."],
         ["scripts/prepare_morocco_context.py", "Préparation locale des frontières Natural Earth, des 26 villes marocaines et du rectangle d’étude."],
         ["docker-compose.yml", "Base PostGIS, broker Kafka et job Spark optionnel (profil analytics)."],
@@ -435,7 +447,9 @@ def build_story():
         ("Quelle est la différence entre ST_SetSRID et ST_Transform ?", "ST_SetSRID attribue l’identifiant d’un système à des coordonnées existantes; ST_Transform convertit les coordonnées vers un autre système. L’un ne remplace pas l’autre."),
         ("Pourquoi EPSG:32629 pour le buffer ?", "Le buffer géométrique utilise les unités du SCR. Une projection UTM adaptée à l’emprise exprime les coordonnées en mètres, ce qui rend le rayon demandé interprétable."),
         ("Pourquoi ST_Within plutôt que ST_Intersects ?", "ST_Within correspond à un point à l’intérieur du polygone; un point qui touche uniquement le bord est exclu. ST_Intersects est plus large et accepte une géométrie qui a simplement un point commun avec la zone."),
-        ("Kafka sert-il à quelque chose de visible ?", "Oui. La commande demo-simulated publie via Kafka un événement M5,5 explicitement SIMULATED près de Marrakech; le Consumer le persiste, PostGIS calcule sa zone et QGIS affiche son cercle et les établissements en rouge dans des couches distinctes des données USGS."),
+        ("Kafka sert-il à quelque chose de visible ?", "Oui. watch-usgs publie des événements réels récents par polling GeoJSON; demo-simulated et demo-random permettent aussi une démonstration reproductible. Le Consumer persiste les événements et PostGIS recalcule les zones."),
+        ("Est-ce du temps réel ?", "Le producteur interroge régulièrement l’API USGS et envoie les nouveaux résultats à Kafka; techniquement c’est du polling quasi temps réel, pas un flux push. La zone et la magnitude minimale dépendent de l’emprise et de la configuration choisies."),
+        ("Pourquoi le scénario aléatoire n’est-il pas dispersé dans tout le Maroc ?", "La couverture actuelle des établissements OSM est l’emprise Al Haouz–Marrakech. Les scénarios aléatoires restent dans cette zone pour que les comptages soient interprétables. Une analyse nationale exige d’importer d’abord les établissements nationaux."),
         ("Pourquoi Spark ? Est-ce que cela accélère le projet ?", "Spark SQL illustre l’agrégation distribuée des événements par année et produit des indicateurs de qualité. Sur 16 séismes, Spark ne rend pas le calcul plus rapide et ajoute du coût de démarrage; son intérêt est pédagogique et pour l’évolution vers de gros volumes. Il ne remplace pas PostGIS pour ST_Within, les buffers ou les surfaces."),
         ("Les 26 expositions signifient-elles 26 bâtiments endommagés ?", "Non. Il s’agit de relations spatiales entre des établissements cartographiés et une zone tampon théorique. Cela ne fournit aucune observation de dommages."),
         ("Pourquoi le total d’écoles est-il 23 pour toutes les zones ?", "Le comptage porte sur les couples événement-établissement. Une école peut apparaître dans plusieurs zones; le total relationnel n’est pas le nombre d’écoles distinctes."),
@@ -455,7 +469,7 @@ def build_story():
         "[8] Sujet fourni en image : carte de risques sismiques, croisement USGS/OSM, zones tampons, ST_Within, ST_Area et comptage des établissements exposés.",
     ]
     story += [P(ref, "Smallx") for ref in refs]
-    story += [Spacer(1, 3 * mm), callout("Démonstration vérifiée : 13 tests unitaires réussis; 16 séismes USGS conservés séparément d’un événement SIMULATED; événement Kafka consommé et persisté; zone de 25 km calculée (1 950,90 km², 149 écoles, 22 hôpitaux); job Spark JDBC exécuté et synthèse annuelle écrite dans PostGIS et en CSV; projet QGIS regénéré avec 13 couches, dont 4 dédiées à la simulation, sur une carte nationale et régionale avec villes et frontières.")]
+    story += [Spacer(1, 3 * mm), callout("Vérifications réalisées : 17 tests unitaires réussis; un événement USGS GeoJSON historique publié via Kafka puis consommé dans PostGIS; démo SIMULATED fixe (149 écoles, 22 hôpitaux) et cinq événements reproductibles (19 expositions école, 1 hôpital) dans des couches séparées; job Spark JDBC et export CSV disponibles; projet QGIS regénéré avec 13 couches analytiques/contextuelles et carte nationale/régionale avec villes et frontières.")]
     return story
 
 

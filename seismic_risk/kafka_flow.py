@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import random
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
 from confluent_kafka.admin import AdminClient, NewTopic
 
 from .db import connect
+from . import data_sources
 from .message_schema import InvalidEvent, validate_event
 from .config import settings
 
@@ -83,14 +86,161 @@ def publish_simulated_marrakech() -> str:
         "depth_km": 10.0,
         "longitude": -7.9811,
         "latitude": 31.6295,
-        "place": "SIMULATED — Marrakech (démo Kafka)",
+        "place": "M5.5 — Marrakech",
         "source_url": None,
     }
     return publish_event(payload)
 
 
+def build_simulated_study_events(
+    count: int = 5,
+    seed: int = 42,
+    occurred_at: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Build reproducible synthetic events inside the configured study rectangle."""
+    if not 1 <= count <= 10:
+        raise ValueError("count must be between 1 and 10")
+    rng = random.Random(seed)
+    occurred_at = occurred_at or datetime.now(timezone.utc)
+    events = []
+    locations: list[tuple[float, float]] = []
+    for index in range(1, count + 1):
+        magnitude = round(rng.uniform(3.5, 5.8), 1)
+        for _ in range(500):
+            longitude = round(rng.uniform(settings.west, settings.east), 5)
+            latitude = round(rng.uniform(settings.south, settings.north), 5)
+            separated = all(
+                math.hypot((longitude - other_lon) * math.cos(math.radians(latitude)), latitude - other_lat) >= 0.32
+                for other_lon, other_lat in locations
+            )
+            if separated:
+                break
+        if not separated:
+            raise ValueError("L'emprise est trop petite pour placer les événements avec un espacement lisible")
+        locations.append((longitude, latitude))
+        events.append({
+            "schema_version": 1,
+            "event_type": "earthquake.detected",
+            "event_id": f"SIMULATED-HAOUZ-{seed}-{index:02d}",
+            "source_type": "SIMULATED",
+            "occurred_at": occurred_at.isoformat(),
+            "magnitude": magnitude,
+            "depth_km": round(rng.uniform(4.0, 18.0), 1),
+            "longitude": longitude,
+            "latitude": latitude,
+            "place": f"M{magnitude:.1f} #{index:02d}",
+            "source_url": None,
+        })
+    return events
+
+
+def publish_simulated_study_area(count: int = 5, seed: int = 42) -> list[str]:
+    """Publish reproducible synthetic events inside the OSM-covered study area."""
+    events = build_simulated_study_events(count, seed)
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM app.ecoles")
+        schools = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM app.hopitaux")
+        hospitals = cur.fetchone()[0]
+    if not schools and not hospitals:
+        raise RuntimeError("Aucun établissement OSM n'est chargé. Lancez d'abord import-facilities.")
+
+    return publish_events(events)
+
+
+def _usgs_payload(event: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "event_type": "earthquake.detected",
+        "event_id": event["usgs_id"],
+        "source_type": "USGS",
+        "occurred_at": event["occurred_at"].isoformat(),
+        "magnitude": event["magnitude"],
+        "depth_km": event["depth_km"],
+        "longitude": event["longitude"],
+        "latitude": event["latitude"],
+        "place": event["place"],
+        "source_url": event["source_url"],
+    }
+
+
+def poll_usgs_once(
+    lookback_minutes: int = 10,
+    min_magnitude: float | None = None,
+    max_events: int | None = None,
+    seen_event_ids: set[str] | None = None,
+) -> list[str]:
+    """Fetch one recent USGS window and publish all its events to Kafka."""
+    if lookback_minutes < 1:
+        raise ValueError("lookback_minutes must be at least 1")
+    end_time = datetime.now(timezone.utc)
+    events = data_sources.fetch_recent_earthquakes(
+        start_time=end_time - timedelta(minutes=lookback_minutes),
+        end_time=end_time,
+        min_magnitude=min_magnitude,
+    )
+    if max_events is not None:
+        if max_events < 1:
+            raise ValueError("max_events must be at least 1")
+        events = events[-max_events:]
+    payloads: list[dict[str, Any]] = []
+    for event in events:
+        if seen_event_ids is not None and event["usgs_id"] in seen_event_ids:
+            continue
+        payloads.append(_usgs_payload(event))
+    event_ids = publish_events(payloads)
+    by_id = {event["usgs_id"]: event for event in events}
+    for event_id in event_ids:
+        event = by_id[event_id]
+        logger.info("USGS réel publié via Kafka: %s (%s, M%.1f).", event_id, event["place"], event["magnitude"])
+    return event_ids
+
+
+def watch_usgs(
+    poll_seconds: int = 60,
+    lookback_minutes: int = 10,
+    min_magnitude: float | None = None,
+    max_polls: int | None = None,
+) -> int:
+    """Poll USGS repeatedly; the overlapping window plus IDs avoids gaps/duplicates."""
+    if poll_seconds < 5:
+        raise ValueError("poll_seconds must be at least 5 seconds")
+    if lookback_minutes < 1:
+        raise ValueError("lookback_minutes must be at least 1")
+    safe_lookback_minutes = max(lookback_minutes, math.ceil(poll_seconds / 60) + 2)
+    if safe_lookback_minutes != lookback_minutes:
+        logger.warning(
+            "Fenêtre USGS portée à %d minutes pour chevaucher l'intervalle de polling.",
+            safe_lookback_minutes,
+        )
+    seen: set[str] = set()
+    polls = 0
+    published_count = 0
+    while max_polls is None or polls < max_polls:
+        try:
+            event_ids = poll_usgs_once(safe_lookback_minutes, min_magnitude, seen_event_ids=seen)
+            seen.update(event_ids)
+            published_count += len(event_ids)
+        except Exception:
+            if max_polls == 1:
+                raise
+            logger.exception("Échec d'une interrogation USGS; le producteur réessaiera au prochain cycle.")
+        polls += 1
+        if max_polls is not None and polls >= max_polls:
+            break
+        logger.info("Prochain contrôle USGS dans %d secondes.", poll_seconds)
+        time.sleep(poll_seconds)
+    return published_count
+
+
 def publish_event(payload: dict[str, Any]) -> str:
-    event = validate_event(payload)
+    return publish_events([payload])[0]
+
+
+def publish_events(payloads: list[dict[str, Any]]) -> list[str]:
+    events = [validate_event(payload) for payload in payloads]
+    if not events:
+        return []
     ensure_topics()
     producer = Producer({
         "bootstrap.servers": _servers(),
@@ -99,21 +249,24 @@ def publish_event(payload: dict[str, Any]) -> str:
         "message.timeout.ms": 15000,
     })
     delivery: list[tuple[Any, Any]] = []
-    producer.produce(
-        settings.kafka_topic,
-        key=event["event_id"].encode("utf-8"),
-        value=json.dumps(event, ensure_ascii=False).encode("utf-8"),
-        on_delivery=lambda error, message: delivery.append((error, message)),
-    )
+    for event in events:
+        producer.produce(
+            settings.kafka_topic,
+            key=event["event_id"].encode("utf-8"),
+            value=json.dumps(event, ensure_ascii=False).encode("utf-8"),
+            on_delivery=lambda error, message: delivery.append((error, message)),
+        )
     outstanding = producer.flush(15)
     if outstanding:
         raise TimeoutError(f"{outstanding} message(s) Kafka non livrés après 15 secondes")
-    if not delivery or delivery[0][0] is not None:
-        error = delivery[0][0] if delivery else "aucun accusé de livraison"
-        raise RuntimeError(f"Échec de livraison Kafka: {error}")
-    message = delivery[0][1]
-    logger.info("Événement %s %s envoyé vers %s (%s/%s).", event["source_type"], event["event_id"], settings.kafka_topic, message.partition(), message.offset())
-    return event["event_id"]
+    if len(delivery) != len(events):
+        raise RuntimeError(f"Accusés Kafka reçus pour {len(delivery)}/{len(events)} événements")
+    failures = [error for error, _ in delivery if error is not None]
+    if failures:
+        raise RuntimeError(f"Échec de livraison Kafka: {failures[0]}")
+    for event, (_, message) in zip(events, delivery):
+        logger.info("Événement %s %s envoyé vers %s (%s/%s).", event["source_type"], event["event_id"], settings.kafka_topic, message.partition(), message.offset())
+    return [event["event_id"] for event in events]
 
 
 def _persist_event(payload: dict[str, Any]) -> bool:
