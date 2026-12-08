@@ -11,7 +11,7 @@ Construire une application universitaire d’analyse spatiale des risques sismiq
 ## Architecture retenue
 - Python CLI : importeurs batch, Producer Kafka, Consumer Kafka, commande de statistiques et vérification santé.
 - Surveillance par polling du flux GeoJSON USGS comme Producer Kafka; le chemin batch reste disponible en parallèle.
-- Scénario multi-événements SIMULATED reproductible dans l’emprise Al Haouz–Marrakech, qui correspond à la couverture OSM chargée.
+- Scénario multi-événements SIMULATED reproductible dans l’ancienne emprise Al Haouz–Marrakech (réglage historique; voir l’élargissement national ci-dessous).
 - Un scénario Kafka `SIMULATED` fixe près de Marrakech rend le Producer/Consumer visibles dans PostGIS/QGIS; champ `source_type` et couches statistiques séparent les événements synthétiques du catalogue USGS.
 - PostgreSQL/PostGIS isolé dans Docker Compose : image PostGIS 18/3.7, port hôte configuré 55434, volume dédié.
 - Apache Kafka 4.4.0 (image native officielle pour développement/tests) en mode KRaft, port hôte 9092.
@@ -28,7 +28,7 @@ Construire une application universitaire d’analyse spatiale des risques sismiq
 
 ## Fichiers réalisés
 - `docker-compose.yml`, `db/001_schema.sql`, `seismic_risk/`, `scripts/`, `tests/`, `README.md`, `docs/technical.md`.
-- Les zones utilisent quatre règles pédagogiques centralisées en base. Buffer métrique en EPSG:32629, géométrie de présentation en EPSG:4326.
+- Ancien calcul : buffer en EPSG:32629 pour Al Haouz–Marrakech. Le calcul révisé utilise la zone UTM locale de chaque événement; voir l’élargissement national ci-dessous.
 - Identifiants source uniques, staging `COPY`, vues d’exposition et vue statistique.
 - Kafka : événement JSON versionné, upsert idempotent, recalcul PostGIS, DLQ pour entrées invalides. Producteur/consumer initialement bloqués par la résolution IPv6 de `localhost`; configurés ensuite sur l’adresse IPv4 explicite.
 - GeoJSON USGS récent : parsing de l’identifiant, date, magnitude, profondeur, lieu, URL et coordonnées; commandes `demo-usgs` et `watch-usgs` publiées dans le topic avant la persistance par Consumer.
@@ -56,3 +56,28 @@ Construire une application universitaire d’analyse spatiale des risques sismiq
 - Les rayons sont des règles de démonstration paramétrées (5, 10, 25, 50 km); ils ne sont pas un modèle scientifique de danger ou de dommages.
 - Compose utilise l’image officielle Apache Kafka native 4.4.0, destinée au développement et aux tests locaux.
 - Le service Spark est facultatif et ne se lance pas avec le démarrage habituel. Le premier lancement télécharge l’image Apache Spark et son pilote JDBC; les statistiques calculées sont reproductibles avec `scripts/spark_summary.ps1`.
+
+## Extensions ajoutées le 7 décembre 2026
+- `db/001_schema.sql` ajoute des vues d’établissements uniques par source avec le niveau maximal, des vues de plus proche école/hôpital par séisme (`<->` et `ST_Distance`), et trois bandes métriques non chevauchantes par épicentre (`app.anneaux_risque`). La version nationale emploie `geography` pour les proximités.
+- Le générateur QGIS ajoute ces couches dans le panneau, désactivées par défaut pour conserver la lisibilité de la carte générale; les anneaux sont filtrés au séisme USGS `us7000kufc` pour une démonstration.
+- `scripts/spark_exposure_analytics.py` et `scripts/spark_exposure.ps1` ajoutent un second traitement Spark indépendant du résumé annuel existant. Il calcule la moyenne par classe de magnitude, les agrégats annuels, le top 10, les expositions dédoublonnées et l’audit de candidats node–way/relation. Les statistiques restent limitées aux événements USGS et incluent les séismes sans exposition dans les moyennes.
+- Le rapprochement OSM Spark est une heuristique conservatrice de même nom normalisé/catégorie à moins de 50 m; elle ne modifie pas les tables sources et reste auditable.
+- Contrôles effectués : compilation Python (`py_compile`) réussie et `docker compose config --quiet` réussi. L’application au PostGIS et l’exécution Spark n’ont pas pu être vérifiées dans cette session : le démon Docker/named pipe est indisponible et Docker Desktop n’est pas localisable par son registre dans l’environnement. Le `.qgz` existant n’a donc pas encore été régénéré avec les nouvelles couches.
+
+## Élargissement national du périmètre
+- À la demande de l’étudiante, le périmètre de collecte et de démonstration a été modifié de Al Haouz–Marrakech vers tout le Maroc.
+- Les nouveaux réglages utilisent une enveloppe nationale pour demander les événements USGS, puis filtrent les coordonnées au moyen du contour pays Natural Earth. Overpass interroge l’aire nationale OpenStreetMap `ISO3166-1=MA`; les établissements sont eux aussi filtrés par le contour pays.
+- Les simulations aléatoires sont désormais échantillonnées dans le polygone Maroc, et la mise en page QGIS prévue utilise un cadrage national.
+- Les résultats locaux Al Haouz–Marrakech mentionnés dans les sections antérieures sont historiques. Le chargement national a été effectué le 8 décembre 2026 et ses nombres réels sont listés dans la vérification ci-dessous.
+- Les buffers nationaux choisissent une zone UTM nord selon la longitude de chaque séisme. Les surfaces et distances nationales sont calculées sur `geography`, avec index GiST et KNN pour les proximités. Ceci évite d’appliquer une seule zone UTM à tout le territoire.
+
+## Reprise et vérifications du 8 décembre 2026
+- Le téléchargement historique utilise l’API USGS FDSN officielle au format GeoJSON depuis la date de `.env` (01/01/2000 par défaut) avec M1,0. Les requêtes sont segmentées par année et subdivisées récursivement si une réponse atteint la limite configurée; les événements sont dédupliqués par ID puis filtrés dans le polygone Natural Earth du Maroc après la requête par enveloppe nationale.
+- Le polling Kafka récent passe par le même récupérateur subdivisible et le même filtre exact du pays. Le contrat Kafka refuse les coordonnées hors du périmètre d’étude. L’import batch continue d’utiliser `COPY` vers une table temporaire PostgreSQL; ceci est le protocole de chargement interne et ne change pas la source USGS GeoJSON.
+- Le Docker Desktop graphique indiquait « Engine running » et la pile `seismic-risk-app` active. La connexion applicative a confirmé PostgreSQL 18.7, PostGIS 3.7.0 et Kafka. Le CLI Docker, lui, a toujours reçu un refus de permissions sur le named pipe dans l’environnement Codex; ceci n’a pas empêché l’application ni les importeurs d’accéder aux services.
+- Imports réels effectués : la requête USGS GeoJSON a couvert la période demandée depuis le 1er janvier 2000 et retourné/chargé 1 214 événements uniques; le premier événement correspondant date du 13 janvier 2000 et le dernier du 18 novembre 2026. Le contrôle Python du polygone a trouvé 0 séisme hors périmètre. Overpass (endpoint de secours après un 502 sur le premier) a fourni 6 139 établissements : 5 636 écoles et 503 hôpitaux; les clés OSM sont toutes uniques et le contrôle pays a trouvé 0 établissement hors périmètre.
+- PostGIS contient 1 214 événements USGS et 7 événements `SIMULATED`, avec 1 221 zones calculées et aucune zone manquante. Les vues `ST_Within` comptent 11 611 relations USGS école-séisme et 649 relations USGS hôpital-séisme; leurs clés (séisme, établissement) sont uniques. Les nombres SIMULATED sont séparés : 173 relations école et 23 hôpital.
+- Kafka a republié le vrai événement USGS `us7000tyxl` (M4,1); le Consumer l’a reconnu comme doublon déjà importé, a conservé un seul enregistrement et a recalculé sa zone de 10 km. Le contrôle a révélé et corrigé un bug de `publish-latest` qui pouvait sélectionner une ligne SIMULATED; la requête filtre maintenant `source_type='USGS'` et un test unitaire vérifie ce filtre. Une simulation nationale `SIMULATED-MOROCCO-20261208-01` (M4,7; 10 km) a aussi traversé Kafka. Elle compte 0 école et 0 hôpital exposés; ce résultat observé est conservé tel quel.
+- Le projet `qgis/Carte_risque_sismique_maroc_exposees.qgz` a été généré avec PyQGIS alors que PostGIS était actif; l’aperçu national `qgis/Apercu_carte_risque_maroc.png` a été rendu avec les couches nationales. Les établissements OSM complets restent masqués et les vues d’exposition par séisme sont visibles. La validation et le rendu PyQGIS ont réussi; le lancement séparé de l’interface QGIS graphique n’a pas exposé de fenêtre cible pendant cette vérification.
+- Vérifications réellement passées : `pytest -q -p no:cacheprovider` (26 tests), `compileall` Python, compilation du générateur PyQGIS, `docker compose config --quiet`, aide CLI `import-earthquakes --help`, rendu QGIS et `git diff --check`. Les avertissements de dépréciation PyQGIS et le message GDAL sur le pilote PNG n’ont pas empêché l’écriture du projet ni du rendu.
+- Aucun total ni résultat d’exposition n’a été inventé. Les zones sont des rayons pédagogiques (5, 10, 25 et 50 km), pas une prévision sismique ni une estimation de dommages.

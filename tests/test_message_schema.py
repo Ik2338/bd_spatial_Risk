@@ -55,6 +55,14 @@ def test_rejects_out_of_range_coordinates():
         pass
 
 
+def test_rejects_event_outside_morocco():
+    try:
+        validate_event(valid_event(longitude=2.0, latitude=31.0))
+        assert False, "an event outside Morocco should be rejected"
+    except InvalidEvent as exc:
+        assert "Moroccan study boundary" in str(exc)
+
+
 def test_rejects_unknown_schema_version():
     try:
         validate_event(valid_event(schema_version=2))
@@ -76,7 +84,7 @@ def test_rejects_naive_timestamp():
 
 
 
-"""
+r"""
 @'
 \timing on
 CREATE SCHEMA IF NOT EXISTS test_perf;

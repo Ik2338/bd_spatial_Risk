@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "qgis" / "data"
 RAW = DATA_DIR / "natural_earth_morocco_pov.geojson"
 MOROCCO = DATA_DIR / "Maroc_Natural_Earth.geojson"
-STUDY_AREA = DATA_DIR / "Emprise_Al_Haouz_Marrakech.geojson"
+STUDY_AREA = DATA_DIR / "Emprise_Maroc.geojson"
 SOURCE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.1/geojson/ne_10m_admin_0_countries_mar.geojson"
 COUNTRIES_RAW = DATA_DIR / "natural_earth_countries_10m.geojson"
 PLACES_RAW = DATA_DIR / "natural_earth_populated_places_10m.geojson"
@@ -65,10 +65,10 @@ def main() -> None:
         }
         write_geojson(MOROCCO, outline)
 
-    west, south, east, north = -8.8, 30.3, -7.0, 32.0
+    west, south, east, north = -17.2, 20.7, -0.9, 36.2
     locator = {
         "type": "Feature",
-        "properties": {"name": "Emprise Al Haouz - Marrakech"},
+        "properties": {"name": "Emprise nationale - Maroc"},
         "geometry": {"type": "Polygon", "coordinates": [[
             [west, south], [east, south], [east, north], [west, north], [west, south],
         ]]},

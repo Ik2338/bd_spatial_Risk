@@ -1,4 +1,4 @@
-"""Re-export the Morocco overview and regional focus from the QGIS layout."""
+"""Re-export the national Morocco exposure map from the QGIS layout."""
 from __future__ import annotations
 
 import os
@@ -12,8 +12,8 @@ from qgis.core import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT_FILE = ROOT / "qgis" / "Carte_risque_sismique.qgz"
-OUTPUT_FILE = ROOT / "qgis" / "Apercu_carte_risque.png"
+PROJECT_FILE = ROOT / "qgis" / "Carte_risque_sismique_maroc_exposees.qgz"
+OUTPUT_FILE = ROOT / "qgis" / "Apercu_carte_risque_maroc.png"
 
 
 def main() -> None:
@@ -34,7 +34,7 @@ def main() -> None:
         settings.dpi = 160
         if exporter.exportToImage(str(OUTPUT_FILE), settings) != QgsLayoutExporter.Success:
             raise RuntimeError("Le rendu PNG de la mise en page QGIS a échoué.")
-        print(f"Aperçu Maroc + détail régional créé: {OUTPUT_FILE}")
+        print(f"Aperçu national des expositions créé: {OUTPUT_FILE}")
     finally:
         app.exitQgis()
 

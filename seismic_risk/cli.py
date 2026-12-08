@@ -32,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--verbose", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init-db", help="Créer le schéma PostGIS sans supprimer de données")
-    earthquakes = commands.add_parser("import-earthquakes", help="Importer le CSV officiel du catalogue USGS")
+    earthquakes = commands.add_parser("import-earthquakes", help="Importer le catalogue officiel USGS GeoJSON depuis 2000")
     earthquakes.add_argument("--start", default=None, help=f"Date ISO de début (défaut: {settings.start_time})")
     earthquakes.add_argument("--min-magnitude", type=float, default=None)
     commands.add_parser("import-facilities", help="Importer écoles et hôpitaux OpenStreetMap via Overpass")

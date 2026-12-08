@@ -1,0 +1,4 @@
+source_type,classe_magnitude,nombre_seismes,moyenne_ecoles_par_seisme,moyenne_hopitaux_par_seisme,moyenne_expositions_par_seisme
+USGS,4 ≤ M < 5,11,0.0,0.0,0.0
+USGS,M < 4,4,0.25,0.0,0.25
+USGS,M ≥ 6,1,22.0,4.0,26.0

@@ -1,0 +1,11 @@
+usgs_id,source_type,occurred_at,lieu,magnitude,ecoles_uniques_exposees,hopitaux_uniques_exposes,expositions_uniques_totales
+us6000ldaf,USGS,2023-09-13T15:45:04.786Z,"62 km NE of Taroudant, Morocco",4.2,0,0,0
+us7000kufc,USGS,2023-09-08T22:11:01.405Z,"Al Haouz, Morocco",6.8,22,4,26
+us7000kufg,USGS,2023-09-08T22:30:44.243Z,"50 km WSW of Oukaïmedene, Morocco",4.9,0,0,0
+us7000kus7,USGS,2023-09-10T08:00:01.027Z,"57 km WSW of Oukaïmedene, Morocco",4.2,0,0,0
+us7000kvnm,USGS,2023-09-14T05:53:16.342Z,"52 km WSW of Oukaïmedene, Morocco",4.6,0,0,0
+us7000l7h7,USGS,2023-10-30T04:20:22.060Z,"56 km WSW of Oukaïmedene, Morocco",4.2,0,0,0
+us7000qtep,USGS,2025-09-03T03:25:59.350Z,"43 km WSW of Oukaïmedene, Morocco",4.5,0,0,0
+usc000s8jy,USGS,2014-08-31T20:14:07.040Z,"65 km N of Taroudant, Morocco",4.8,0,0,0
+usp000a3kc,USGS,2000-11-14T05:48:45.500Z,"45 km NNW of Ouarzazat, Morocco",2.8,1,0,1
+usp000e4t5,USGS,2005-11-24T03:57:11.600Z,"66 km NNE of Taroudant, Morocco",4.2,0,0,0

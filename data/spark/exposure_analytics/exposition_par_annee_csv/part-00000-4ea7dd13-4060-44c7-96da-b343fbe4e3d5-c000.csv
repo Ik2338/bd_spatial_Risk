@@ -1,0 +1,9 @@
+source_type,annee,nombre_seismes,total_expositions_ecoles_uniques,total_expositions_hopitaux_uniques,moyenne_expositions_par_seisme
+USGS,2000,1,1,0,1.0
+USGS,2004,2,0,0,0.0
+USGS,2005,1,0,0,0.0
+USGS,2006,1,0,0,0.0
+USGS,2014,1,0,0,0.0
+USGS,2018,1,0,0,0.0
+USGS,2023,8,22,4,3.25
+USGS,2025,1,0,0,0.0

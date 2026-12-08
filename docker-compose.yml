@@ -71,5 +71,30 @@ services:
       - org.postgresql:postgresql:42.7.7
       - /opt/spark/jobs/spark_annual_summary.py
 
+  spark-exposure-analytics:
+    profiles: ["analytics"]
+    image: apache/spark:4.3.0-scala2.13-java17-python3-ubuntu
+    depends_on:
+      postgis:
+        condition: service_healthy
+    environment:
+      SPARK_DB_URL: jdbc:postgresql://postgis:5432/${POSTGRES_DB:-seismic_risk}
+      POSTGRES_USER: ${POSTGRES_USER:-seismic_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+      SPARK_EXPOSURE_OUTPUT_PATH: /output/exposure_analytics
+      OSM_DUPLICATE_DISTANCE_M: ${OSM_DUPLICATE_DISTANCE_M:-50}
+    volumes:
+      - ./scripts/spark_exposure_analytics.py:/opt/spark/jobs/spark_exposure_analytics.py:ro
+      - ./data/spark:/output
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[*]
+      - --conf
+      - spark.jars.ivy=/tmp/.ivy2
+      - --packages
+      - org.postgresql:postgresql:42.7.7
+      - /opt/spark/jobs/spark_exposure_analytics.py
+
 volumes:
   postgis_data:

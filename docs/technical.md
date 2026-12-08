@@ -36,6 +36,7 @@ erDiagram
     text usgs_id PK,FK
     text niveau FK
     int rayon_m
+    int metric_srid
     geometry_Polygon_4326 geom
   }
 ```
@@ -50,16 +51,34 @@ Le client Python charge les lignes dans une table temporaire avec `COPY FROM STD
 
 ```sql
 -- Construire un buffer en mètres puis stocker/reprojeter en WGS84
-ST_Transform(ST_Buffer(ST_Transform(seisme.geom, 32629), rayon_m), 4326)
+ST_Transform(ST_Buffer(ST_Transform(seisme.geom, metric_srid), rayon_m), 4326)
 
 -- Établissements strictement à l'intérieur (frontière exclue)
 ST_Within(etablissement.geom, zone.geom)
 
 -- Aire métrique exprimée en km²
-ST_Area(ST_Transform(zone.geom, 32629)) / 1000000.0
+ST_Area(zone.geom::geography) / 1000000.0
+
+-- Hôpital le plus proche d'un séisme : KNN pour le candidat, ST_Distance pour la valeur
+SELECT s.usgs_id, nearest.osm_key,
+       ST_Distance(s.geom::geography, nearest.geom::geography) AS distance_m
+FROM app.seismes s
+CROSS JOIN LATERAL (
+    SELECT h.osm_key, h.geom
+    FROM app.hopitaux h
+    ORDER BY h.geom::geography <-> s.geom::geography
+    LIMIT 1
+) AS nearest
+WHERE s.usgs_id = 'us7000kufc';
 ```
 
-`ST_Within` exprime une inclusion topologique, pas une distance. Les buffers et surfaces sont les calculs métriques; ils ne s’exécutent pas sur des degrés. `ST_IsValid` et des contraintes de coordonnées protègent les géométries ponctuelles et les zones.
+`ST_Within` exprime une inclusion topologique, pas une distance. Les buffers utilisent la zone UTM nord locale de chaque épicentre, puis sont stockés en 4326; les surfaces et distances nationales utilisent geography. `ST_IsValid` et des contraintes de coordonnées protègent les géométries ponctuelles et les zones.
+
+Les vues `app.ecoles_uniques_exposees` et `app.hopitaux_uniques_exposes` regroupent les relations d’exposition par identifiant OSM et source. Elles donnent le niveau maximal selon le plus grand rayon de risque, le séisme qui l’a produit et le nombre de séismes exposants. Ce décompte est distinct du total des relations zone/établissement.
+
+Les index `ecoles_geog_gist` et `hopitaux_geog_gist` sont des index GiST sur `geom::geography`. Les vues de proximité utilisent `<->` pour classer les candidats et `ST_Distance` pour produire la distance métrique. Il s’agit d’une distance à vol d’oiseau, sans réseau routier.
+
+La vue `app.anneaux_risque` construit trois couronnes métriques non chevauchantes, identiques pour chaque séisme. Ce sont des classes de distance, pas des classes de magnitude. `app.statistiques_anneaux` compte les points contenus dans chacune des bandes.
 
 ## Indexation
 
@@ -67,9 +86,9 @@ Les index GiST sur les géométries permettent au planificateur de filtrer les c
 
 ## Kafka
 
-L’import batch CSV USGS et l’import OSM Overpass restent des flux distincts de Kafka. En complément, `watch-usgs` interroge l’API FDSN au format GeoJSON toutes les 60 secondes par défaut, sur les bornes géographiques de l’étude (`REGION_WEST`, `REGION_SOUTH`, `REGION_EAST`, `REGION_NORTH`) et une fenêtre temporelle chevauchante de 10 minutes. Le producteur normalise les propriétés GeoJSON (`id`, `time`, `mag`, `place`, `url`, coordonnées et profondeur), publie un message par événement avec `source_type=USGS`, puis le consommateur continu le valide, fait l’upsert et recalcule la zone. C’est du polling périodique d’une API USGS, pas une connexion push temps réel. `demo-usgs` fait un essai borné (période et nombre d’événements configurables) et attend le traitement de chaque identifiant.
+L’import batch CSV USGS et l’import OSM Overpass restent des flux distincts de Kafka. En complément, `watch-usgs` interroge l’API FDSN au format GeoJSON toutes les 60 secondes par défaut, sur une enveloppe nationale, puis filtre chaque événement au moyen du contour pays Natural Earth et une fenêtre temporelle chevauchante de 10 minutes. Le producteur normalise les propriétés GeoJSON (`id`, `time`, `mag`, `place`, `url`, coordonnées et profondeur), publie un message par événement avec `source_type=USGS`, puis le consommateur continu le valide, fait l’upsert et recalcule la zone. C’est du polling périodique d’une API USGS, pas une connexion push temps réel. `demo-usgs` fait un essai borné (période et nombre d’événements configurables) et attend le traitement de chaque identifiant.
 
-`publish-latest` reste disponible pour rejouer le dernier événement importé et vérifier l’idempotence. `publish-simulated` publie le scénario fixe M5,5 à Marrakech. `demo-random --count 5 --seed 42` crée plusieurs événements synthétiques reproductibles à l’intérieur de l’emprise OSM; changer la graine produit un autre ensemble et garder la même graine réutilise les mêmes identifiants. Ces points ne sont pas dispersés sur tout le territoire, puisque les établissements OSM du projet ne couvrent actuellement que l’emprise Al Haouz–Marrakech. Un décompte national demanderait d’importer les établissements sur l’ensemble du pays.
+`publish-latest` reste disponible pour rejouer le dernier événement importé et vérifier l’idempotence. `publish-simulated` publie le scénario fixe M5,5 à Marrakech. `demo-random --count 5 --seed 42` crée plusieurs événements synthétiques reproductibles à l’intérieur de l’emprise OSM; changer la graine produit un autre ensemble et garder la même graine réutilise les mêmes identifiants. Les événements sont échantillonnés dans le polygone national du Maroc. Les comptes nationaux d’exposition nécessitent l’exécution de l’import national des établissements OSM.
 
 Le JSON versionné contient l’origine, le type d’événement, l’identifiant, la date, la magnitude, la profondeur, la longitude, la latitude, le lieu et l’URL. Le Consumer a l’auto-commit désactivé; il écrit `source_type` avec upsert PostGIS, recalcule la zone dans la même transaction, puis acquitte l’offset. Un message invalide part vers `seismic.events.dead-letter`. Les vues et statistiques séparent les lignes `USGS` et `SIMULATED`.
 

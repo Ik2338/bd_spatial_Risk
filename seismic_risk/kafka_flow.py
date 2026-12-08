@@ -15,6 +15,7 @@ from .db import connect
 from . import data_sources
 from .message_schema import InvalidEvent, validate_event
 from .config import settings
+from .morocco import is_in_morocco
 
 logger = logging.getLogger(__name__)
 GROUP_ID = "seismic-risk-postgis-v1"
@@ -46,7 +47,10 @@ def publish_latest() -> str:
         cur.execute("""
             SELECT usgs_id, occurred_at, magnitude, depth_km, place, source_url,
                    ST_X(geom), ST_Y(geom)
-            FROM app.seismes ORDER BY occurred_at DESC, usgs_id LIMIT 1
+            FROM app.seismes
+            WHERE source_type = 'USGS'
+            ORDER BY occurred_at DESC, usgs_id
+            LIMIT 1
         """)
         row = cur.fetchone()
     if not row:
@@ -55,7 +59,7 @@ def publish_latest() -> str:
         "schema_version": 1,
         "event_type": "earthquake.detected",
         "event_id": row[0],
-            "source_type": "USGS",
+        "source_type": "USGS",
         "occurred_at": row[1].isoformat(),
         "magnitude": row[2],
         "depth_km": row[3],
@@ -97,7 +101,7 @@ def build_simulated_study_events(
     seed: int = 42,
     occurred_at: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Build reproducible synthetic events inside the configured study rectangle."""
+    """Build reproducible synthetic events at random points inside Morocco."""
     if not 1 <= count <= 10:
         raise ValueError("count must be between 1 and 10")
     rng = random.Random(seed)
@@ -113,7 +117,7 @@ def build_simulated_study_events(
                 math.hypot((longitude - other_lon) * math.cos(math.radians(latitude)), latitude - other_lat) >= 0.32
                 for other_lon, other_lat in locations
             )
-            if separated:
+            if separated and is_in_morocco(longitude, latitude):
                 break
         if not separated:
             raise ValueError("L'emprise est trop petite pour placer les événements avec un espacement lisible")
@@ -121,7 +125,7 @@ def build_simulated_study_events(
         events.append({
             "schema_version": 1,
             "event_type": "earthquake.detected",
-            "event_id": f"SIMULATED-HAOUZ-{seed}-{index:02d}",
+            "event_id": f"SIMULATED-MOROCCO-{seed}-{index:02d}",
             "source_type": "SIMULATED",
             "occurred_at": occurred_at.isoformat(),
             "magnitude": magnitude,
@@ -135,7 +139,7 @@ def build_simulated_study_events(
 
 
 def publish_simulated_study_area(count: int = 5, seed: int = 42) -> list[str]:
-    """Publish reproducible synthetic events inside the OSM-covered study area."""
+    """Publish reproducible synthetic events sampled across Morocco."""
     events = build_simulated_study_events(count, seed)
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM app.ecoles")

@@ -46,11 +46,13 @@ class Settings:
     kafka_dlq_topic: str = os.getenv("KAFKA_DLQ_TOPIC", "seismic.events.dead-letter")
     min_magnitude: float = _float("USGS_MIN_MAGNITUDE", 1.0)
     start_time: str = os.getenv("USGS_START_TIME", "2000-01-01")
-    region_name: str = os.getenv("REGION_NAME", "Al-Haouz-Marrakech")
-    west: float = _float("REGION_WEST", -8.8)
-    south: float = _float("REGION_SOUTH", 30.3)
-    east: float = _float("REGION_EAST", -7.0)
-    north: float = _float("REGION_NORTH", 32.0)
+    region_name: str = os.getenv("REGION_NAME", "Maroc")
+    # Bounding box for USGS/Overpass requests; exact Moroccan land filtering
+    # is applied with the Natural Earth country polygon in morocco.py.
+    west: float = _float("REGION_WEST", -17.2)
+    south: float = _float("REGION_SOUTH", 20.7)
+    east: float = _float("REGION_EAST", -0.9)
+    north: float = _float("REGION_NORTH", 36.2)
     overpass_url: str = os.getenv("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
 
     def db_kwargs(self) -> dict[str, object]:

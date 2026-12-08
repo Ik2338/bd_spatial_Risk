@@ -1,0 +1,28 @@
+usgs_id,source_type,categorie,osm_key_source,name,longitude,latitude,occurred_at,magnitude,place,osm_key_unique
+us7000kufc,USGS,ecole,node/10804444651,مجموعة مدارس إغير - وحدة تغرغيست,-8.0605827,30.991487,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/10804444651
+us7000kufc,USGS,ecole,node/10804444654,مجموعة مدارس إغير - وحدة أكرضا,-8.0376703,30.995025,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/10804444654
+us7000kufc,USGS,ecole,node/10804444655,مجموعة مدارس إغير - وحدة أكرضا,-8.037849,30.9946024,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/10804444655
+us7000kufc,USGS,ecole,node/10804444658,مجموعة مدارس إغير - وحدة أيت أيوب,-8.0246729,30.9997415,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/10804444658
+us7000kufc,USGS,ecole,node/10804444659,مجموعة مدارس إغير - وحدة إنمزال,-8.0167482,30.9969879,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/10804444659
+us7000kufc,USGS,ecole,node/11178575244,Nour Al Atlas,-8.2415939,31.2252064,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/11178575244
+us7000kufc,USGS,ecole,node/11239868823,Tizat,-8.5191934,31.2761017,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/11239868823
+us7000kufc,USGS,ecole,node/11287004889,,-8.1800935,30.6928078,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/11287004889
+us7000kufc,USGS,ecole,node/13627175106,,-8.3133568,30.7237243,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/13627175106
+us7000kufc,USGS,ecole,node/2923093323,IMLIL School,-7.9179743,31.136702,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/2923093323
+us7000kufc,USGS,ecole,node/6068849671,,-7.9738735,31.1201813,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/6068849671
+us7000kufc,USGS,ecole,node/7528807585,ثانوية الفضيلة التأهيلية,-8.3989768,30.7657701,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/7528807585
+us7000kufc,USGS,ecole,node/9968754118,Ighir,-8.0867848,30.9751633,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/9968754118
+us7000kufc,USGS,ecole,way/1169079671,,-8.3186465,31.246439,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1169079671
+us7000kufc,USGS,ecole,way/1206885048,Lycee sad nfis,-8.1360944,31.3595752,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1206885048
+us7000kufc,USGS,ecole,way/1206894696,,-8.7763606,31.210536,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1206894696
+us7000kufc,USGS,ecole,way/1207449231,Collège Ibn Nafis,-8.5861709,31.2892753,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1207449231
+us7000kufc,USGS,ecole,way/1207450642,,-8.5849819,31.2903157,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1207450642
+us7000kufc,USGS,ecole,way/1217174214,,-8.5151341,30.7606364,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1217174214
+us7000kufc,USGS,ecole,way/1322394588,Sidi bedhaj,-8.2271729,31.2699778,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1322394588
+us7000kufc,USGS,ecole,way/1572336122,Lycée Collégial Ouirgane,-8.0631191,31.1861693,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/1572336122
+us7000kufc,USGS,ecole,way/578118333,,-7.9323055,31.1599514,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/578118333
+us7000kufc,USGS,hopital,node/11178932321,Hospital Amizmiz,-8.2333754,31.2188183,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/11178932321
+us7000kufc,USGS,hopital,node/2138957012,Hospital,-7.9177123,31.1365498,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",node/2138957012
+us7000kufc,USGS,hopital,way/409208627,,-7.9178538,31.1364612,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/409208627
+us7000kufc,USGS,hopital,way/789209911,,-8.1903849,30.6640463,2023-09-08T22:11:01.405Z,6.8,"Al Haouz, Morocco",way/789209911
+usp000a3kc,USGS,ecole,node/13542841523,,-7.1438696,31.2870402,2000-11-14T05:48:45.500Z,2.8,"45 km NNW of Ouarzazat, Morocco",node/13542841523

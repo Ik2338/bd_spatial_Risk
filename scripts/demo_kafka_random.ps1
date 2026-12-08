@@ -16,4 +16,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Le scénario Kafka SIMULATED aléatoire a éch
 & 'C:\Program Files\QGIS 3.40.11\bin\python-qgis-ltr.bat' scripts\build_qgis_project.py
 if ($LASTEXITCODE -ne 0) { throw 'Actualisation du projet QGIS échouée.' }
 
-Write-Host "Carte actualisée avec $Count événements SIMULATED (graine $Seed). Rechargez qgis\Carte_risque_sismique.qgz dans QGIS."
+Write-Host "Carte actualisée avec $Count événements SIMULATED (graine $Seed). Rechargez qgis\Carte_risque_sismique_maroc_exposees.qgz dans QGIS."

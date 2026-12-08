@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from .morocco import is_in_morocco
+
 
 class InvalidEvent(ValueError):
     pass
@@ -33,6 +35,8 @@ def validate_event(payload: Any) -> dict[str, Any]:
         raise InvalidEvent("magnitude must be between -1 and 10")
     if not -180 <= longitude <= 180 or not -90 <= latitude <= 90:
         raise InvalidEvent("longitude/latitude are outside WGS84 bounds")
+    if not is_in_morocco(longitude, latitude):
+        raise InvalidEvent("event coordinates are outside the Moroccan study boundary")
     depth = payload.get("depth_km")
     try:
         depth = float(depth) if depth is not None else None
